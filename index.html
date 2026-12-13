@@ -5,107 +5,220 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Better Classroom</title>
 <style>
-:root{--bg:#f5f6f8;--card:#fff;--ink:#17191e;--mut:#646a76;--line:#e3e5ea;--acc:#2f5bea;--red:#c62f2f;--amb:#9a6200;--grn:#18794a}
-@media(prefers-color-scheme:dark){:root{--bg:#111318;--card:#1a1d24;--ink:#eceef2;--mut:#9aa1ae;--line:#2b2f39;--acc:#7d9bff;--red:#ff7b7b;--amb:#f0b54a;--grn:#59d199}}
+:root{--on:#0f1116;color-scheme:dark;--bg:#0f1116;--solid:#1a1d24;--ink:#eceef2;--mut:#a3aab7;--line:#ffffff1f;--red:#ff7b7b;--amb:#f0b54a;--grn:#59d199;
+  --pick:#4f7cff;--acc:color-mix(in srgb,var(--pick) 60%,white);--blur:12px;--fill:72%}
+:root[data-theme="light"]{--on:#fff;color-scheme:light;--bg:#eef0f5;--solid:#fff;--ink:#17191e;--mut:#575d69;--line:#00000021;--red:#b62626;--amb:#8a5700;--grn:#126b40;--acc:color-mix(in srgb,var(--pick) 70%,black)}
+:root{--soft:color-mix(in srgb,var(--pick) 28%,transparent);--card:color-mix(in srgb,var(--solid) var(--fill),transparent)}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
-main{max-width:720px;margin:0 auto;padding:20px 16px 48px}
-h1{margin:0;font-size:24px}
-header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:16px}
-button,input,select{font:inherit;color:inherit;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 13px}
-button{cursor:pointer}
-button.pri,button.on{background:var(--acc);border-color:var(--acc);color:var(--bg)}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:
+  radial-gradient(circle at 12% 18%,color-mix(in srgb,var(--pick) 24%,transparent),transparent 52%),
+  radial-gradient(circle at 88% 30%,color-mix(in srgb,var(--pick) 14%,#c04cff1c),transparent 50%),
+  radial-gradient(circle at 55% 92%,color-mix(in srgb,var(--pick) 16%,#19c2b41c),transparent 55%)}
+option{background:var(--solid);color:var(--ink)}
+h1{margin:0;font-size:22px}
+h2{font-size:18px;margin:0}
+header{position:relative;z-index:10;display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line)}
+/* The header blurs through a layer behind it, so the gear menu inside can still blur the page. */
+header::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--card);backdrop-filter:blur(var(--blur))}
+.card,.panel,.drop>summary,select,.day{backdrop-filter:blur(var(--blur));-webkit-backdrop-filter:blur(var(--blur))}
+header h1{margin-right:auto}
+button,select{font:inherit;color:inherit;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 13px;cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:var(--on)}
+a{color:var(--acc)}
+[hidden]{display:none!important}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .mut{color:var(--mut);font-size:13px}
 .title{font-weight:600;margin:2px 0}
-.tag{font-size:12px;border:1px solid currentColor;border-radius:99px;padding:2px 9px}
+.tag{font-size:12px;border:1px solid currentColor;border-radius:99px;padding:2px 9px;font-variant-numeric:tabular-nums}
 .red{color:var(--red)}.amb{color:var(--amb)}.grn{color:var(--grn)}
-a{color:var(--acc)}
-#clientId{width:100%;margin:8px 0}
-li{margin-bottom:6px}
-code{overflow-wrap:anywhere}
-[hidden]{display:none!important}
+#login{max-width:520px;margin:32px auto;padding:0 16px}
+
+.icon{border:0;background:none;padding:6px;display:flex}
+.drop{position:relative}
+.drop>summary{list-style:none;cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 13px}
+.drop>summary::-webkit-details-marker{display:none}
+.drop>summary.plain::after{content:" ▾";color:var(--mut)}
+.panel{position:absolute;z-index:20;top:calc(100% + 6px);left:0;min-width:240px;max-width:calc(100vw - 32px);max-height:60vh;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;box-shadow:0 8px 24px #0004}
+#settings .panel{left:auto;right:0;width:280px}
+#settings .panel button{width:100%;margin-top:6px}
+.check{display:flex;gap:10px;align-items:center;padding:7px 6px;cursor:pointer}
+.check input{width:17px;height:17px;flex:none;accent-color:var(--acc)}
+.avatar{width:36px;height:36px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--soft);font-weight:600;object-fit:cover}
+#account,.account{display:flex;gap:10px;align-items:center;padding:6px;overflow-wrap:anywhere}
+
+body{display:flex;flex-direction:column}
+#shell{flex:1;display:flex;align-items:stretch}
+#side{position:relative;width:270px;flex:none;padding:12px 12px 32px;border-right:1px solid var(--line)}
+#side::before{content:"";position:absolute;inset:0;z-index:-1;background:color-mix(in srgb,var(--solid) calc(var(--fill) * .6),transparent);backdrop-filter:blur(var(--blur));-webkit-backdrop-filter:blur(var(--blur))}
+#side{isolation:isolate}
+.swatches{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+.swatch{width:36px;height:36px;border-radius:50%;padding:0}
+.swatch.on{outline:3px solid var(--ink);outline-offset:2px}
+input[type=color]{width:48px;height:36px;padding:2px;border:1px solid var(--line);border-radius:8px;background:none}
+article.tinted{border-left:4px solid var(--c)}
+article.tinted>.mut:first-child{color:color-mix(in srgb,var(--c) 65%,var(--ink));font-weight:600}
+.avatar.tinted{background:color-mix(in srgb,var(--c) 45%,transparent)}
+.pick{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:10px}
+.pick span{min-width:0;overflow-wrap:anywhere}
+.pick input{flex:none}
+details.card>summary{cursor:pointer;font-weight:600;font-size:18px}
+details.card h3{font-size:14px;margin:18px 0 0}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.nav{display:flex;gap:12px;align-items:center;width:100%;text-align:start;border:0;background:none;border-radius:99px;padding:9px 14px}
+.nav,#tabs button{border:1px solid color-mix(in srgb,var(--ink) 6%,transparent);border-radius:14px;background:color-mix(in srgb,var(--ink) 3%,transparent);
+  backdrop-filter:blur(var(--blur));-webkit-backdrop-filter:blur(var(--blur));transition:background .15s}
+.nav{margin-bottom:4px}
+.nav:hover,#tabs button:hover{background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.nav.on,#tabs button.on{background:color-mix(in srgb,var(--pick) 16%,transparent);border-color:color-mix(in srgb,var(--acc) 25%,transparent)}
+.nav span:last-child{min-width:0;overflow-wrap:anywhere}
+.nav small{display:block;color:var(--mut)}
+main{flex:1;min-width:0;max-width:820px;margin:0 auto;padding:16px 16px 48px}
+#tabs{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 14px}
+#tabs button{padding:10px 18px}
+#tabs button.on{color:var(--acc);font-weight:600}
+#filters{margin-bottom:14px}
+
+.group>summary{display:flex;align-items:center;gap:12px;padding:16px 4px;cursor:pointer;list-style:none;font-size:20px}
+.group>summary::-webkit-details-marker{display:none}
+.group>summary b{margin-left:auto;font-size:15px;color:var(--acc)}
+.group>summary::after{content:"⌄";color:var(--mut)}
+.group[open]>summary::after{content:"⌃"}
+.group.empty>summary b,.group.empty>summary{cursor:default}
+.group.empty>summary b{color:var(--mut)}
+
+.cal-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.cal-head h2{margin-right:auto}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-bottom:16px}
+.cal .dow{text-align:center;color:var(--mut);font-size:12px}
+.day{min-height:78px;padding:5px;text-align:start;display:flex;flex-direction:column;gap:3px;overflow:hidden;border-radius:8px}
+.day.today{border-color:var(--acc);border-width:2px}
+.day.sel{background:var(--soft)}
+.ev{font-size:11px;background:color-mix(in srgb,var(--c,var(--pick)) 30%,transparent);border-radius:4px;padding:1px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev.done{opacity:.55;text-decoration:line-through}
+
+#menu{display:none}
+@media(max-width:760px){
+  #menu{display:flex}
+  #side{display:none;position:fixed;z-index:15;top:0;bottom:0;left:0;overflow:auto;background:color-mix(in srgb,var(--solid) 88%,transparent);box-shadow:0 0 30px #0006;backdrop-filter:blur(var(--blur));-webkit-backdrop-filter:blur(var(--blur))}
+  #side::before{display:none}
+  #side.open{display:block}
+  .day{min-height:52px}
+  .ev{width:8px;height:8px;padding:0;border-radius:50%;background:var(--c,var(--acc));text-indent:-99px}
+}
 </style>
 </head>
 <body>
-<main>
-<header><h1>Better Classroom</h1><div class="row"><button id="refresh" hidden>Refresh</button><button id="out" hidden>Sign out</button></div></header>
+<header>
+  <button class="icon" id="menu" aria-label="Menu" hidden><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+  <h1>Better Classroom</h1>
+  <details class="drop" id="settings" hidden>
+    <summary aria-label="Settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:block"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.56-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51.97z"/></svg></summary>
+    <div class="panel">
+      <div id="account"></div>
+      <button id="switch">Switch account</button>
+      <button id="refresh">Refresh</button>
+      <button id="out">Sign out</button>
+    </div>
+  </details>
+</header>
 
 <section id="login">
   <div class="card">
     <p style="margin-top:0">Your Classroom deadlines, hand-ins, mark schemes and marks in one place. It only reads your data and can't change or submit anything.</p>
-    <label class="mut" for="clientId">Google OAuth Client ID (one-time setup)</label>
-    <input id="clientId" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off">
     <div class="row"><button class="pri" id="signin">Sign in with Google</button><button id="demo">Try demo</button></div>
     <p id="msg" class="red" role="alert"></p>
   </div>
-  <details class="card"><summary>How to get a Client ID</summary>
-    <ol>
-      <li>Go to <a href="https://console.cloud.google.com" target="_blank" rel="noopener">console.cloud.google.com</a> and create a project.</li>
-      <li>Under APIs &amp; Services &gt; Library, enable <b>Google Classroom API</b>.</li>
-      <li>Set up the OAuth consent screen (Google Auth Platform). Choose External, and add your school email as a test user.</li>
-      <li>Create an OAuth client of type <b>Web application</b>.</li>
-      <li>Under Authorised JavaScript origins, add exactly: <code id="origin"></code></li>
-      <li>Copy the Client ID into the box above. You don't need the client secret.</li>
-    </ol>
-  </details>
 </section>
 
-<section id="app" hidden>
-  <div id="status" class="mut" role="status"></div>
-  <div class="row" style="margin:10px 0" id="tabs">
-    <button data-tab="todo" class="on">To do</button><button data-tab="done">Handed in</button><button data-tab="marks">Marks</button>
-    <select id="course" aria-label="Class"></select>
-  </div>
-  <div id="list"></div>
-</section>
-</main>
+<div id="shell" hidden>
+  <nav id="side"></nav>
+  <main>
+    <div id="status" class="mut" role="status"></div>
+    <div id="tabs"><button data-tab="todo">To do</button><button data-tab="done">Handed in</button><button data-tab="marks">Marks</button></div>
+    <div class="row" id="filters">
+      <details class="drop" id="classes"><summary class="plain"></summary><div class="panel"></div></details>
+      <select id="filter" aria-label="Filter"></select>
+    </div>
+    <div id="list"></div>
+  </main>
+</div>
 
 <script src="https://accounts.google.com/gsi/client" async></script>
 <script>
-const SCOPES=['courses.readonly','coursework.me.readonly','courseworkmaterials.readonly','announcements.readonly']
+const CLIENT_ID='328012638397-5hl33qiku52b4tu0ckcahs5bfn5fiosb.apps.googleusercontent.com';
+const SCOPES='openid email profile '+['courses.readonly','coursework.me.readonly','courseworkmaterials.readonly','announcements.readonly']
   .map(s=>'https://www.googleapis.com/auth/classroom.'+s).join(' ');
 const $=id=>document.getElementById(id);
-let token=null,items=[],tab='todo',demo=false;
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 
-const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
-$('clientId').value=store.get('clientId')||'';
-$('origin').textContent=location.protocol==='file:'?'(host this file first: opening it directly will not work)':location.origin;
+let token=null,client=null,user=null,demo=false,loadId=0;
+let courses=[],items=[],view='list',tab='todo';
+let hidden=new Set(store.get('hiddenClasses')||[]);
+const look={theme:'dark',color:'#4f7cff',frost:40,custom:{},classes:{},...store.get('look')};
+const DEFAULTS={dark:{ink:'#eceef2',bg:'#0f1116',solid:'#1a1d24'},light:{ink:'#17191e',bg:'#eef0f5',solid:'#ffffff'}};
+let advancedOpen=false;
+function tint(node,courseId){const c=look.classes[courseId];node.classList.toggle('tinted',!!c);c?node.style.setProperty('--c',c):node.style.removeProperty('--c');return node}
+function applyLook(){
+  const r=document.documentElement;r.dataset.theme=look.theme;
+  r.style.setProperty('--pick',look.color);
+  r.style.setProperty('--blur',look.frost*.3+'px');
+  r.style.setProperty('--fill',100-look.frost*.7+'%');
+  const mine=look.custom[look.theme]||{};
+  for(const k of ['ink','bg','solid'])mine[k]?r.style.setProperty('--'+k,mine[k]):r.style.removeProperty('--'+k);
+  mine.ink?r.style.setProperty('--mut','color-mix(in srgb,'+mine.ink+' 68%,transparent)'):r.style.removeProperty('--mut');
+  store.set('look',look);
+}
+applyLook();
+const filterBy={todo:'all',done:'all',marks:'all'};
+const openGroups=new Set(['Missed','This week']),openCards=new Set();
+let month=new Date(new Date().getFullYear(),new Date().getMonth(),1),picked=new Date().toDateString();
 
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function link(text,url){const a=el('a','',text);if(/^https:\/\//.test(url||'')){a.href=url;a.target='_blank';a.rel='noopener'}return a}
+function btn(cls,text,fn){const b=el('button',cls,text);b.type='button';b.onclick=fn;return b}
 
 /* ---------- Google ---------- */
-$('signin').onclick=()=>{
-  const id=$('clientId').value.trim();
+function signIn(prompt){
   $('msg').textContent='';
-  if(!id)return $('msg').textContent='Paste your Client ID first (see the steps below).';
   if(!window.google?.accounts)return $('msg').textContent='Google sign-in has not loaded. Check your connection and try again.';
-  store.set('clientId',id);
-  google.accounts.oauth2.initTokenClient({
-    client_id:id,scope:SCOPES,
-    callback:r=>{if(r.error)return $('msg').textContent='Sign-in failed: '+r.error;token=r.access_token;demo=false;show();load()},
-    error_callback:e=>$('msg').textContent='Sign-in did not finish: '+e.type
-  }).requestAccessToken();
-};
+  client||=google.accounts.oauth2.initTokenClient({
+    client_id:CLIENT_ID,scope:SCOPES,
+    callback:async r=>{
+      if(r.error)return fail('Sign-in failed: '+r.error);
+      token=r.access_token;demo=false;user=null;courses=[];items=[];view='list';tab='todo';
+      show();load();
+      try{
+        const u=await fetch('https://www.googleapis.com/oauth2/v3/userinfo',{headers:{Authorization:'Bearer '+r.access_token}});
+        if(u.ok&&token===r.access_token){user=await u.json();account()}
+      }catch{}
+    },
+    error_callback:e=>fail('Sign-in did not finish: '+e.type)
+  });
+  client.requestAccessToken(prompt?{prompt}:{});
+}
+function fail(t){$(token||demo?'status':'msg').textContent=t}
 async function api(path,key,params={}){
-  let out=[],page='';
+  let out=[],page='';const auth=token;
   do{
     const q=new URLSearchParams({...params,pageSize:100});if(page)q.set('pageToken',page);
-    const r=await fetch('https://classroom.googleapis.com/v1/'+path+'?'+q,{headers:{Authorization:'Bearer '+token}});
+    const r=await fetch('https://classroom.googleapis.com/v1/'+path+'?'+q,{headers:{Authorization:'Bearer '+auth}});
     const j=await r.json().catch(()=>({}));
-    if(!r.ok)throw new Error(r.status===401?'Session expired. Sign out and sign in again.':(j.error?.message||'Request failed ('+r.status+')'));
+    if(!r.ok)throw new Error(r.status===401?'Session expired. Open settings and choose Switch account to sign in again.':(j.error?.message||'Request failed ('+r.status+')'));
     out=out.concat(j[key]||[]);page=j.nextPageToken;
   }while(page);
   return out;
 }
 async function load(){
-  $('status').textContent='Loading your classes…';items=[];render();
+  if(demo)return;
+  const mine=++loadId;
+  $('status').textContent='Loading your classes…';render();
   try{
-    const courses=await api('courses','courses',{studentId:'me',courseStates:'ACTIVE'});
-    const failed=new Set();
-    for(const c of courses){
+    const found=await api('courses','courses',{studentId:'me',courseStates:'ACTIVE'});
+    const failed=new Set(),next=[];
+    for(const c of found){
+      if(mine!==loadId)return;
       $('status').textContent='Loading '+c.name+'…';
       const safe=p=>p.catch(e=>{failed.add(c.name+': '+e.message);return null});
       const base='courses/'+c.id+'/';
@@ -115,11 +228,13 @@ async function load(){
         safe(api(base+'courseWorkMaterials','courseWorkMaterial')),
         safe(api(base+'announcements','announcements'))
       ]);
-      items.push(...build(c.name,work||[],subs,mats,anns));
+      next.push(...build(c,work||[],subs,mats,anns));
     }
-    $('status').textContent='Updated '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+(failed.size?' · Some data could not load: '+[...failed].join('; '):'')+(courses.length?'':' · No active classes found on this account.');
-  }catch(e){$('status').textContent=e.message}
-  courseOptions();render();
+    if(mine!==loadId)return;
+    courses=found;items=next;
+    $('status').textContent='Updated '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+(failed.size?' · Some data could not load: '+[...failed].join('; '):'')+(found.length?'':' · No active classes found on this account.');
+  }catch(e){if(mine!==loadId)return;$('status').textContent=e.message}
+  render();
 }
 
 /* ---------- Logic ---------- */
@@ -129,7 +244,7 @@ function files(list){return (list||[]).map(m=>{
 function isScheme(t){return /mark(ing)?[\s_-]*scheme|answer[\s_-]*(key|sheet)|model[\s_-]*answers?|rubric/i.test(t)
   ||/(^|[^A-Za-z])MS([^A-Za-z]|$)/.test(t)||/_ms(_|\.|\d|$)/i.test(t)}
 const SKIP=new Set('the a an of for and to in on mark marking scheme ms answer answers key model rubric homework hw assignment work sheet worksheet paper test quiz pdf docx doc'.split(' '));
-function words(t){return (t.toLowerCase().replace(/\.(pdf|docx?)$/,'').match(/[a-z]+|\d+/g)||[]).filter(w=>!SKIP.has(w))}
+function words(t){return (t.toLowerCase().replace(/\.(pdf|docx?)$/,'').match(/\p{L}+|\d+/gu)||[]).filter(w=>!SKIP.has(w))}
 function related(a,b){
   const x=words(a),y=words(b),num=l=>l.filter(w=>/^\d+$/.test(w)).sort().join();
   if(num(x)!==num(y))return false;
@@ -160,77 +275,251 @@ function build(course,work,subs,mats,anns){
     if(s)state=s.state==='TURNED_IN'?'in':s.state==='RETURNED'?(turned?'returned':'returnedNoWork'):'missing';
     const own=files(w.materials).find(f=>isScheme(f.title));
     const match=own||posts.find(p=>related(p.title,w.title)||related(p.head,w.title));
-    return {course,title:w.title,url:s?.alternateLink||w.alternateLink,due:dueDate(w),state,late:!!s?.late,
+    return {id:course.id+'/'+w.id,courseId:course.id,course:course.name,title:w.title,url:s?.alternateLink||w.alternateLink,due:dueDate(w),state,late:!!s?.late,
       grade:s?.assignedGrade,max:w.maxPoints,scheme:match||null,
       schemeUnknown:!match&&(mats===null||anns===null),otherSchemes:!match&&posts.length>0};
   });
 }
+const isDone=i=>i.state==='in'||i.state==='returned';
+const isClosed=i=>isDone(i)||i.state==='returnedNoWork';
+// Weeks run Sunday to Saturday.
+function group(i){
+  if(!i.due)return 'No due date';
+  const now=new Date();
+  if(i.due<now)return 'Missed';
+  const end=new Date(now.getFullYear(),now.getMonth(),now.getDate()+7-now.getDay());
+  if(i.due<end)return 'This week';
+  end.setDate(end.getDate()+7);
+  return i.due<end?'Next week':'Later';
+}
+const FILTERS={
+  todo:[['all','All to do',()=>true],['day','Due in 24 hours',i=>i.due&&i.due>Date.now()&&i.due-Date.now()<864e5],['ms','Has mark scheme',i=>i.scheme],['noms','No mark scheme found',i=>!i.scheme]],
+  done:[['all','All handed in',()=>true],['marked','Marked',i=>i.grade!=null],['unmarked','Not marked yet',i=>i.grade==null],['late','Late',i=>i.late],['ms','Has mark scheme',i=>i.scheme]],
+  marks:[['all','All marks',()=>true],['high','80% and above',i=>i.max&&i.grade/i.max>=.8],['low','Below 80%',i=>i.max&&i.grade/i.max<.8],['ms','Has mark scheme',i=>i.scheme]]
+};
 
 /* ---------- Screen ---------- */
-function left(due){
-  const ms=due-Date.now(),a=Math.abs(ms),d=Math.floor(a/864e5),h=Math.floor(a/36e5)%24,m=Math.floor(a/6e4)%60;
-  const t=d?d+'d '+h+'h':h?h+'h '+m+'m':m+'m';
-  return ms<0?{text:t+' overdue',cls:'red'}:{text:t+' left',cls:ms<864e5?'red':ms<3*864e5?'amb':'grn'};
+function countdown(due){
+  const ms=due-Date.now(),a=Math.abs(ms),p=n=>String(n).padStart(2,'0');
+  const d=Math.floor(a/864e5),t=p(Math.floor(a/36e5)%24)+'h '+p(Math.floor(a/6e4)%60)+'m '+p(Math.floor(a/1e3)%60)+'s';
+  return {text:(d?d+'d ':'')+t+(ms<0?' overdue':' left'),cls:ms<864e5?'red':ms<3*864e5?'amb':'grn'};
 }
-const isDone=i=>i.state==='in'||i.state==='returned';
 const STATE={in:['Handed in','grn'],returned:['Handed in and returned','grn'],returnedNoWork:['Returned, no hand-in recorded','amb'],missing:['Not handed in','red'],unknown:['Hand-in status unavailable','amb']};
 function card(i){
   const c=el('article','card');
-  c.append(el('div','mut',i.course),el('div','title',i.title));
-  c.append(el('div','mut',i.due?'Due '+i.due.toLocaleString([],{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'No due date'));
+  const name=el('div','mut',i.course),title=el('div','title',i.title);name.dir=title.dir='auto';
+  c.append(name,title,el('div','mut',i.due?'Due '+i.due.toLocaleString([],{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'No due date'));
   const tags=el('div','row');tags.style.margin='8px 0';
-  const add=(t,cls)=>tags.append(el('span','tag '+cls,t));
-  if(i.due&&!isDone(i)&&i.state!=='returnedNoWork'){const l=left(i.due);add(l.text,l.cls)}
+  const add=(t,cls)=>{const s=el('span','tag '+cls,t);tags.append(s);return s};
+  if(i.due&&!isClosed(i)){const l=countdown(i.due);add(l.text,l.cls).dataset.due=+i.due}
   add(...STATE[i.state]);
   if(i.late)add('Late','amb');
   if(i.grade!=null)add('Mark: '+i.grade+(i.max?' / '+i.max:''),'');
   c.append(tags);
+  tint(c,i.courseId);
   const ms=el('div','mut');
   if(i.scheme)ms.append('Mark scheme found: ',link(i.scheme.title,i.scheme.url));
   else ms.textContent=i.schemeUnknown?'Mark scheme: couldn’t check':'Mark scheme: none matched'+(i.otherSchemes?' (this class has others, so check Classroom)':'');
   c.append(ms,link('Open in Classroom',i.url));
   return c;
 }
+const shown=()=>items.filter(i=>!hidden.has(i.courseId));
+
 function render(){
-  const cls=$('course').value;
-  let l=items.filter(i=>!cls||i.course===cls);
+  renderSide();renderClasses();
+  const cal=view==='calendar',settings=view==='settings';
+  $('tabs').hidden=cal||settings;$('filter').hidden=cal;$('filters').hidden=settings;
+  for(const b of $('tabs').children)b.classList.toggle('on',b.dataset.tab===tab);
   const list=$('list');list.replaceChildren();
-  if(tab==='todo')l=l.filter(i=>!isDone(i)&&i.state!=='returnedNoWork').sort((a,b)=>{
-    const rank=i=>!i.due?2:i.due<Date.now()?1:0;
-    return rank(a)-rank(b)||(rank(a)===1?b.due-a.due:a.due-b.due)});
-  if(tab==='done')l=l.filter(i=>isDone(i)||i.state==='returnedNoWork').sort((a,b)=>(b.due||0)-(a.due||0));
-  if(tab==='marks'){
-    l=l.filter(i=>i.grade!=null).sort((a,b)=>(b.due||0)-(a.due||0));
-    const g={};for(const i of l)if(i.max){const t=g[i.course]||=[0,0];t[0]+=i.grade;t[1]+=i.max}
-    for(const [n,[s,m]] of Object.entries(g)){const c=el('div','card');c.append(el('div','title',n+': '+Math.round(s/m*100)+'%'),el('div','mut',+s.toFixed(2)+' / '+m+' points across returned work (not weighted)'));list.append(c)}
+  if(cal)return renderCalendar(list);
+  if(settings)return renderSettings(list);
+
+  $('filter').replaceChildren(...FILTERS[tab].map(f=>new Option(f[1],f[0])));
+  $('filter').value=filterBy[tab];
+  const test=FILTERS[tab].find(f=>f[0]===filterBy[tab])[2];
+  const newest=(a,b)=>(b.due||0)-(a.due||0);
+
+  if(tab==='todo'){
+    const l=shown().filter(i=>!isClosed(i)&&test(i)).sort((a,b)=>a.due-b.due);
+    for(const name of ['Missed','No due date','This week','Next week','Later']){
+      let g=l.filter(i=>group(i)===name);
+      if(name==='Missed'){if(!g.length)continue;g.reverse()}
+      const d=el('details','group'+(g.length?'':' empty')),s=el('summary','',name);
+      s.append(el('b','',g.length));d.append(s,...g.map(card));
+      d.open=g.length>0&&openGroups.has(name);
+      s.onclick=e=>{e.preventDefault();if(!g.length)return;d.open=!d.open;d.open?openGroups.add(name):openGroups.delete(name)};
+      list.append(d);
+    }
+    return;
   }
+  let l=shown().filter(i=>tab==='done'?isClosed(i):i.grade!=null).sort(newest);
+  if(tab==='marks'){
+    const g=new Map();
+    for(const i of l)if(i.max){const t=g.get(i.courseId)||[i.course,0,0];t[1]+=i.grade;t[2]+=i.max;g.set(i.courseId,t)}
+    for(const [n,s,m] of g.values()){const c=el('div','card');c.append(el('div','title',n+': '+Math.round(s/m*100)+'%'),el('div','mut',+s.toFixed(2)+' / '+m+' points across all returned work (not weighted)'));list.append(c)}
+  }
+  l=l.filter(test);
   list.append(...l.map(card));
   if(!l.length)list.append(el('p','mut','Nothing here.'));
 }
-function courseOptions(){
-  const s=$('course'),old=s.value;
-  s.replaceChildren(new Option('All classes',''),...[...new Set(items.map(i=>i.course))].map(n=>new Option(n,n)));
-  s.value=old;if(s.selectedIndex<0)s.value='';
+
+function renderCalendar(list){
+  const head=el('div','cal-head');
+  const move=n=>()=>{month=new Date(month.getFullYear(),month.getMonth()+n,1);render()};
+  head.append(el('h2','',month.toLocaleDateString([],{month:'long',year:'numeric'})),btn('','‹',move(-1)),
+    btn('','Today',()=>{const n=new Date();month=new Date(n.getFullYear(),n.getMonth(),1);picked=n.toDateString();render()}),btn('','›',move(1)));
+  head.children[1].setAttribute('aria-label','Previous month');head.children[3].setAttribute('aria-label','Next month');
+  const grid=el('div','cal'),due=shown().filter(i=>i.due).sort((a,b)=>a.due-b.due);
+  for(const d of ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'])grid.append(el('div','dow',d));
+  for(let n=0;n<month.getDay();n++)grid.append(el('div'));
+  const days=new Date(month.getFullYear(),month.getMonth()+1,0).getDate();
+  for(let n=1;n<=days;n++){
+    const key=new Date(month.getFullYear(),month.getMonth(),n).toDateString();
+    const todays=due.filter(i=>i.due.toDateString()===key);
+    const cell=btn('day'+(key===new Date().toDateString()?' today':'')+(key===picked?' sel':''),null,()=>{picked=key;render()});
+    cell.append(el('span','',n),...todays.slice(0,3).map(i=>tint(el('span','ev'+(isClosed(i)?' done':''),i.title),i.courseId)));
+    if(todays.length>3)cell.append(el('span','mut','+'+(todays.length-3)));
+    cell.setAttribute('aria-label',key+', '+todays.length+' due');
+    grid.append(cell);
+  }
+  const chosen=due.filter(i=>i.due.toDateString()===picked);
+  list.append(head,grid,el('h2','',new Date(picked).toLocaleDateString([],{weekday:'long',day:'numeric',month:'long'})),
+    ...(chosen.length?chosen.map(card):[el('p','mut','Nothing due this day.')]));
 }
-function show(){$('login').hidden=true;$('app').hidden=false;$('out').hidden=false;$('refresh').hidden=demo}
-$('tabs').onclick=e=>{const t=e.target.dataset.tab;if(!t)return;tab=t;for(const b of $('tabs').querySelectorAll('button'))b.classList.toggle('on',b===e.target);render()};
-$('course').onchange=render;
-$('refresh').onclick=load;
-$('out').onclick=()=>{if(token&&window.google)google.accounts.oauth2.revoke(token,()=>{});token=null;items=[];location.reload()};
+
+function renderSettings(list){
+  const section=(title,...kids)=>{const c=el('div','card');c.append(el('h2','',title),...kids);list.append(c)};
+  const row=(...kids)=>{const r=el('div','row');r.style.marginTop='10px';r.append(...kids);return r};
+  const pressed=(b,on)=>{b.classList.toggle('pri',on);b.setAttribute('aria-pressed',on);return b};
+
+  const who=el('div','account');fillAccount(who);
+  const actions=[btn('',$('switch').textContent,()=>$('switch').click())];
+  if(!demo)actions.push(btn('','Refresh',load));
+  actions.push(btn('','Sign out',()=>$('out').click()));
+  section('Account',who,row(...actions));
+
+  section('Theme',row(...['dark','light'].map(t=>pressed(btn('',t==='dark'?'Dark':'Light',()=>{look.theme=t;applyLook();render()}),look.theme===t))));
+
+  const sw=el('div','swatches'),custom=el('input');
+  const mark=()=>{for(const b of sw.querySelectorAll('.swatch')){const on=b.dataset.color===look.color;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)}};
+  for(const [name,color] of [['Blue','#4f7cff'],['Purple','#9b5cff'],['Pink','#ff4f9a'],['Red','#ef4444'],['Orange','#f97316'],['Green','#22a95b'],['Teal','#0fa3a3']]){
+    const b=btn('swatch',null,()=>{look.color=color;custom.value=color;applyLook();mark()});
+    b.dataset.color=color;b.style.background=color;b.title=name;b.setAttribute('aria-label',name);sw.append(b);
+  }
+  custom.type='color';custom.value=look.color;custom.setAttribute('aria-label','Custom color');
+  custom.oninput=()=>{look.color=custom.value;applyLook();mark()};
+  sw.append(custom);mark();
+  section('Color',sw);
+
+  const adv=el('details','card');adv.open=advancedOpen;adv.ontoggle=()=>advancedOpen=adv.open;
+  const picker=(text,value,change)=>{
+    const l=el('label','pick'),t=el('span','',text),i=el('input');t.dir='auto';i.type='color';i.value=value;
+    i.oninput=()=>{change(i.value);applyLook()};l.append(t,i);return l;
+  };
+  adv.append(el('summary','','Advanced colors'),el('h3','',(look.theme==='dark'?'Dark':'Light')+' theme'));
+  for(const [key,text] of [['ink','Text'],['bg','Background'],['solid','Glass panels']])
+    adv.append(picker(text,look.custom[look.theme]?.[key]||DEFAULTS[look.theme][key],v=>(look.custom[look.theme]||={})[key]=v));
+  if(courses.length)adv.append(el('h3','','Classes'),...courses.map(c=>picker(c.name,look.classes[c.id]||look.color,v=>{look.classes[c.id]=v;renderSide()})));
+  adv.append(row(btn('','Reset advanced colors',()=>{look.custom={};look.classes={};applyLook();render()})));
+  list.append(adv);
+
+  const slider=el('input'),value=el('div','mut','Frost: '+look.frost+'%');
+  slider.type='range';slider.min=0;slider.max=100;slider.value=look.frost;slider.setAttribute('aria-label','Frosted glass amount');
+  slider.oninput=()=>{look.frost=+slider.value;value.textContent='Frost: '+look.frost+'%';applyLook()};
+  section('Frosted glass',value,slider);
+}
+
+function renderSide(){
+  const side=$('side');side.replaceChildren();
+  const nav=(icon,label,sub,on,fn,id)=>{
+    const b=btn('nav'+(on?' on':''),null,()=>{fn();side.classList.remove('open');render();scrollTo(0,0)});
+    const t=el('span','',label);t.dir='auto';if(sub)t.append(el('small','',sub));
+    b.append(tint(el('span','avatar',icon),id),t);side.append(b);
+  };
+  const only=courses.filter(c=>!hidden.has(c.id));
+  const single=courses.length>1&&only.length===1?only[0].id:null;
+  const all=()=>{hidden.clear();save()};
+  nav('✓','To-do',null,view==='list'&&!single,()=>{view='list';tab='todo';all()});
+  nav('▦','Calendar',null,view==='calendar',()=>view='calendar');
+  side.append(el('h2','','Enrolled'));side.lastChild.style.margin='16px 14px 6px';
+  for(const c of courses)nav([...c.name.trim()][0]||'?',c.name,c.section,single===c.id,()=>{view='list';hidden=new Set(courses.filter(x=>x!==c).map(x=>x.id));save()},c.id);
+  nav('⚙','Settings',null,view==='settings',()=>view='settings');
+  side.lastChild.style.marginTop='16px';
+}
+
+function save(){store.set('hiddenClasses',[...hidden])}
+function renderClasses(){
+  const n=courses.filter(c=>!hidden.has(c.id)).length;
+  $('classes').querySelector('summary').textContent=n===courses.length?'All classes':n===0?'No classes selected':n+' of '+courses.length+' classes';
+  const panel=$('classes').querySelector('.panel'),scroll=panel.scrollTop;
+  const row=(text,checked,fn)=>{
+    const l=el('label','check'),b=el('input'),t=el('span','',text);b.type='checkbox';b.checked=checked;t.dir='auto';
+    b.onchange=()=>{fn(b.checked);save();render()};l.append(b,t);return l;
+  };
+  const every=row('All classes',n===courses.length,on=>{hidden=new Set(on?[]:courses.map(c=>c.id))});
+  every.firstChild.indeterminate=n>0&&n<courses.length;
+  panel.replaceChildren(every,...courses.map(c=>row(c.name,!hidden.has(c.id),on=>on?hidden.delete(c.id):hidden.add(c.id))));
+  panel.scrollTop=scroll;
+}
+
+function account(){
+  fillAccount($('account'));
+  if(view==='settings')render();
+}
+function fillAccount(box){
+  box.replaceChildren();
+  const name=demo?'Demo':user?.name||'Signed in';
+  let pic;
+  if(/^https:\/\//.test(user?.picture||'')){pic=el('img','avatar');pic.src=user.picture;pic.alt='';pic.referrerPolicy='no-referrer'}
+  else pic=el('span','avatar',[...name][0]);
+  const t=el('div');t.append(el('div','title',name),el('div','mut',demo?'Not a real account':user?.email||''));
+  box.append(pic,t);
+}
+function show(){
+  $('login').hidden=true;$('shell').hidden=false;$('settings').hidden=false;$('menu').hidden=false;
+  $('switch').textContent=demo?'Sign in with Google':'Switch account';$('refresh').hidden=demo;
+  account();
+}
+
+$('signin').onclick=()=>signIn();
+$('switch').onclick=()=>{$('settings').open=false;signIn('select_account')};
+$('refresh').onclick=()=>{$('settings').open=false;load()};
+$('out').onclick=()=>{if(token&&window.google)google.accounts.oauth2.revoke(token,()=>{});token=null;location.reload()};
+$('tabs').onclick=e=>{const t=e.target.dataset.tab;if(t){tab=t;render()}};
+$('filter').onchange=e=>{filterBy[tab]=e.target.value;render()};
+$('menu').onclick=()=>$('side').classList.toggle('open');
+document.addEventListener('click',e=>{
+  // A click that re-rendered its own button is no longer in the page, so ignore it.
+  if(!e.target.isConnected)return;
+  for(const d of document.querySelectorAll('.drop'))if(!d.contains(e.target))d.open=false;
+  if(!$('side').contains(e.target)&&!$('menu').contains(e.target))$('side').classList.remove('open');
+});
+
 $('demo').onclick=()=>{
-  demo=true;show();
+  demo=true;view='list';tab='todo';hidden=new Set();
   const at=days=>{const d=new Date(Date.now()+days*864e5);return{dueDate:{year:d.getUTCFullYear(),month:d.getUTCMonth()+1,day:d.getUTCDate()},dueTime:{hours:d.getUTCHours(),minutes:d.getUTCMinutes()}}};
-  const w=(id,title,days,max)=>({id,title,maxPoints:max,...at(days)});
+  const w=(id,title,days,max)=>({id,title,maxPoints:max,...(days==null?{}:at(days))});
   const s=(courseWorkId,state,assignedGrade)=>({courseWorkId,state,assignedGrade,submissionHistory:state==='CREATED'?[]:[{stateHistory:{state:'TURNED_IN'}}]});
   const file=t=>({materials:[{driveFile:{driveFile:{title:t}}}],title:t});
+  courses=[{id:'p',name:'Physics (demo)',section:'Group 2'},{id:'m',name:'Maths (demo)'},{id:'e',name:'English (demo)'}];
   items=[
-    ...build('Physics (demo)',[w('1','Waves problem set 3',0.7,20),w('2','Forces quiz 2',-6,15)],[s('1','CREATED'),s('2','RETURNED',12)],[file('Forces quiz 2 mark scheme.pdf')],[]),
-    ...build('Maths (demo)',[w('3','Integration homework 5',4,30),w('4','Vectors test 1',-12,40)],[s('3','TURNED_IN'),s('4','RETURNED',34)],[],[]),
-    ...build('English (demo)',[w('5','Poetry essay',-1,25)],[s('5','CREATED')],[],[])
+    ...build(courses[0],[w('1','Waves problem set 3',0.7,20),w('2','Forces quiz 2',-6,15),w('6','Reading: circuits',null,10)],[s('1','CREATED'),s('2','RETURNED',12),s('6','CREATED')],[file('Forces quiz 2 mark scheme.pdf')],[]),
+    ...build(courses[1],[w('3','Integration homework 5',4,30),w('4','Vectors test 1',-12,40),w('7','Matrices worksheet',9,20)],[s('3','TURNED_IN'),s('4','RETURNED',34),s('7','CREATED')],[],[]),
+    ...build(courses[2],[w('5','Poetry essay',-1,25)],[s('5','CREATED')],[],[])
   ];
-  $('status').textContent='Demo data, not from your account.';courseOptions();render();
+  show();$('status').textContent='Demo data, not from your account.';render();
 };
-setInterval(()=>{if(!$('app').hidden)render()},60000);
+
+// Only the countdown text changes each second, so open menus and lists stay put.
+setInterval(()=>{
+  let crossed=false;
+  for(const s of document.querySelectorAll('[data-due]')){
+    const due=+s.dataset.due,l=countdown(due);
+    if(l.text.endsWith('overdue')&&s.textContent.endsWith('left'))crossed=true;
+    s.textContent=l.text;s.className='tag '+l.cls;
+  }
+  if(crossed)render();
+},1000);
 </script>
 </body>
 </html>
