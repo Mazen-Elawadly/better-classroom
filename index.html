@@ -229,10 +229,10 @@ function checkDue(){
   if(!canNotify()||demo)return;
   const done=store.get('reminded')||[];
   for(const i of items){
-    const left=i.due-Date.now(),key=i.id+'@'+ +i.due;
-    if(!i.due||isClosed(i)||left<=0||left>36e5||done.includes(key))continue;
+    const left=i.due-Date.now(),key=i.id+'@'+ +i.due+'@24h';
+    if(!i.due||isClosed(i)||left<=0||left>864e5||done.includes(key))continue;
     done.push(key);
-    notify('Due in '+Math.max(1,Math.round(left/6e4))+' min: '+i.title,i.course+' · not handed in yet',key);
+    notify('Due in '+(left>=36e5?Math.round(left/36e5)+' h':Math.max(1,Math.round(left/6e4))+' min')+': '+i.title,i.course+' · not handed in yet',key);
   }
   store.set('reminded',done.slice(-200));
 }
@@ -637,7 +637,7 @@ function renderSettings(list){
   const note=el('div','mut'),supported='Notification' in window;
   note.textContent=!supported?'This browser does not support notifications here.':
     Notification.permission==='denied'?'Notifications are blocked. Allow them for this site in your browser settings.':
-    'Alerts for new assignments, and one hour before unfinished work is due. They only arrive while Better Classroom is open.'+(AUTO_RENEW?'':' Sign-in lasts about an hour, so after that use Switch account to keep getting new ones.')+'';
+    'Alerts for new assignments, and 24 hours before unfinished work is due. They only arrive while Better Classroom is open.'+(AUTO_RENEW?'':' Sign-in lasts about an hour, so after that use Switch account to keep getting new ones.')+'';
   const toggle=pressed(btn('',canNotify()?'Turn off':'Turn on',async()=>{
     if(canNotify())notifyOn=false;
     else notifyOn=await Notification.requestPermission()==='granted';
