@@ -32,6 +32,9 @@ a{color:var(--acc)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .mut{color:var(--mut);font-size:13px}
 .title{font-weight:600;margin:2px 0}
+.files{margin:8px 0;overflow-wrap:anywhere}
+.body{margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.body summary{cursor:pointer;color:var(--mut)}
 .tag{font-size:12px;border:1px solid currentColor;border-radius:99px;padding:2px 9px;font-variant-numeric:tabular-nums}
 .red{color:var(--red)}.amb{color:var(--amb)}.grn{color:var(--grn)}
 #login{max-width:520px;margin:32px auto;padding:0 16px}
@@ -133,7 +136,7 @@ button:active{transform:scale(.97)}
 <header>
   <button class="icon" id="menu" aria-label="Menu" hidden><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
   <h1>Better Classroom</h1>
-  <input id="search" type="search" placeholder="Search assignments" aria-label="Search assignments" autocomplete="off" hidden>
+  <input id="search" type="search" placeholder="Search assignments and materials" aria-label="Search assignments and materials" autocomplete="off" hidden>
 </header>
 
 <section id="login">
@@ -149,7 +152,7 @@ button:active{transform:scale(.97)}
   <nav id="side"></nav>
   <main>
     <div id="status" class="mut" role="status"></div>
-    <div id="tabs"><button data-tab="todo">To do</button><button data-tab="done">Handed in</button><button data-tab="marks">Marks</button></div>
+    <div id="tabs"><button data-tab="todo">To do</button><button data-tab="done">Handed in</button><button data-tab="marks">Marks</button><button data-tab="materials">Materials</button></div>
     <div class="row" id="filters">
       <details class="drop" id="classes"><summary class="plain"></summary><div class="panel"></div></details>
       <select id="filter" aria-label="Filter"></select>
@@ -170,7 +173,7 @@ const $=id=>document.getElementById(id);
 const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 
 let token=null,client=null,user=null,demo=false,loadId=0;
-let courses=[],items=[],view='list',tab='todo';
+let courses=[],items=[],posts=[],view='list',tab='todo';
 let hidden=new Set(store.get('hiddenClasses')||[]);
 const look={theme:'dark',color:'#4f7cff',frost:40,motion:'subtle',custom:{},classes:{},...store.get('look')};
 const DEFAULTS={dark:{ink:'#eceef2',bg:'#0f1116',solid:'#1a1d24'},light:{ink:'#17191e',bg:'#eef0f5',solid:'#ffffff'}};
@@ -187,7 +190,7 @@ function applyLook(){
   store.set('look',look);
 }
 applyLook();
-const filterBy={todo:'all',done:'all',marks:'all'};
+const filterBy={todo:'all',done:'all',marks:'all',materials:'all'};
 const openGroups=new Set(['Missed','This week']),openCards=new Set();
 let month=new Date(new Date().getFullYear(),new Date().getMonth(),1),picked=new Date().toDateString();
 
@@ -273,7 +276,7 @@ function signIn(prompt){
     client_id:CLIENT_ID,scope:SCOPES,
     callback:async r=>{
       if(r.error)return fail('Sign-in failed: '+r.error);
-      token=r.access_token;demo=false;expired=false;busy=false;user=null;courses=[];items=[];view='list';tab='todo';
+      token=r.access_token;demo=false;expired=false;busy=false;user=null;courses=[];items=[];posts=[];view='list';tab='todo';
       expiresAt=Date.now()+(+r.expires_in||3600)*1000;keep();
       show();load();
       try{
@@ -305,7 +308,7 @@ async function load(quiet){
   if(!quiet){$('status').textContent='Loading your classes…';render()}
   try{
     const found=await api('courses','courses',{studentId:'me',courseStates:'ACTIVE'});
-    const failed=new Set(),next=[];
+    const failed=new Set(),next=[],nextPosts=[];
     for(const c of found){
       if(mine!==loadId)return;
       say('Loading '+c.name+'…');
@@ -318,11 +321,12 @@ async function load(quiet){
         safe(api(base+'announcements','announcements'))
       ]);
       next.push(...build(c,work||[],subs,mats,anns));
+      nextPosts.push(...buildPosts(c,mats,anns));
     }
     if(mine!==loadId)return;
     busy=false;
     if(quiet&&failed.size)return;
-    courses=found;items=next;
+    courses=found;items=next;posts=nextPosts;
     $('status').textContent='Updated '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+(failed.size?' · Some data could not load: '+[...failed].join('; '):'')+(found.length?'':' · No active classes found on this account.');
     checkNew(found.filter(c=>![...failed].some(f=>f.startsWith(c.name+': '))));checkDue();
   }catch(e){
@@ -374,9 +378,16 @@ function build(course,work,subs,mats,anns){
     const own=files(w.materials).find(f=>isScheme(f.title));
     const match=own||posts.find(p=>related(p.title,w.title)||related(p.head,w.title));
     return {id:course.id+'/'+w.id,courseId:course.id,course:course.name,title:w.title,url:s?.alternateLink||w.alternateLink,due:dueDate(w),state,late:!!s?.late,
-      grade:s?.assignedGrade,max:w.maxPoints,scheme:match||null,
+      grade:s?.assignedGrade,max:w.maxPoints,scheme:match||null,files:files(w.materials),
       schemeUnknown:!match&&(mats===null||anns===null),otherSchemes:!match&&posts.length>0};
   });
+}
+// Materials, plus announcements that have something attached.
+function buildPosts(course,mats,anns){
+  const make=(p,kind)=>({id:course.id+'/'+p.id,courseId:course.id,course:course.name,kind,
+    title:p.title||(p.text||'').split('\n')[0].slice(0,80)||'Announcement',text:(p.title?p.description:p.text)||'',
+    files:files(p.materials),url:p.alternateLink,time:new Date(p.creationTime||p.updateTime||0)});
+  return [...(mats||[]).map(p=>make(p,'Material')),...(anns||[]).filter(p=>p.materials?.length).map(p=>make(p,'Announcement'))];
 }
 const isDone=i=>i.state==='in'||i.state==='returned';
 const isClosed=i=>isDone(i)||i.state==='returnedNoWork';
@@ -393,6 +404,7 @@ function group(i){
 const FILTERS={
   todo:[['all','All to do',()=>true],['day','Due in 24 hours',i=>i.due&&i.due>Date.now()&&i.due-Date.now()<864e5],['ms','Has mark scheme',i=>i.scheme],['noms','No mark scheme found',i=>!i.scheme]],
   done:[['all','All handed in',()=>true],['marked','Marked',i=>i.grade!=null],['unmarked','Not marked yet',i=>i.grade==null],['late','Late',i=>i.late],['ms','Has mark scheme',i=>i.scheme]],
+  materials:[['all','Everything',()=>true],['material','Materials only',p=>p.kind==='Material'],['announcement','Announcements only',p=>p.kind==='Announcement'],['ms','Mark schemes',p=>isScheme(p.title)||p.files.some(f=>isScheme(f.title))]],
   marks:[['all','All marks',()=>true],['high','80% and above',i=>i.max&&i.grade/i.max>=.8],['low','Below 80%',i=>i.max&&i.grade/i.max<.8],['ms','Has mark scheme',i=>i.scheme]]
 };
 
@@ -403,6 +415,24 @@ function countdown(due){
   return {text:(d?d+'d ':'')+t+(ms<0?' overdue':' left'),cls:ms<864e5?'red':ms<3*864e5?'amb':'grn'};
 }
 const STATE={in:['Handed in','grn'],returned:['Handed in and returned','grn'],returnedNoWork:['Returned, no hand-in recorded','amb'],missing:['Not handed in','red'],unknown:['Hand-in status unavailable','amb']};
+function fileList(list){
+  const box=el('div','files');
+  for(const f of list){const row=el('div');row.dir='auto';row.append('📎 ',link(f.title||f.url||'Attachment',f.url));box.append(row)}
+  return box;
+}
+function postCard(p){
+  const c=el('article','card');
+  const name=el('div','mut',p.course),title=el('div','title',p.title);name.dir=title.dir='auto';
+  c.append(name,title,el('div','mut',p.kind+(+p.time?' · '+p.time.toLocaleDateString([],{day:'numeric',month:'short',year:'numeric'}):'')));
+  if(p.text&&p.text.trim()!==p.title){
+    const long=p.text.length>200,t=el(long?'details':'div','body');t.dir='auto';
+    if(long)t.append(el('summary','','Read text'));
+    t.append(el('div','',p.text));c.append(t);
+  }
+  if(p.files.length)c.append(fileList(p.files));
+  c.append(link('Open in Classroom',p.url));
+  return tint(c,p.courseId);
+}
 function card(i){
   const c=el('article','card');
   const name=el('div','mut',i.course),title=el('div','title',i.title);name.dir=title.dir='auto';
@@ -418,7 +448,9 @@ function card(i){
   const ms=el('div','mut');
   if(i.scheme)ms.append('Mark scheme found: ',link(i.scheme.title,i.scheme.url));
   else ms.textContent=i.schemeUnknown?'Mark scheme: couldn’t check':'Mark scheme: none matched'+(i.otherSchemes?' (this class has others, so check Classroom)':'');
-  c.append(ms,link('Open in Classroom',i.url));
+  c.append(ms);
+  if(i.files.length)c.append(fileList(i.files));
+  c.append(link('Open in Classroom',i.url));
   return c;
 }
 const shown=()=>items.filter(i=>!hidden.has(i.courseId));
@@ -437,7 +469,7 @@ function draw(){
   $('tabs').hidden=cal||settings;$('filter').hidden=cal;$('filters').hidden=settings;
   for(const b of $('tabs').children)b.classList.toggle('on',b.dataset.tab===tab);
   const list=$('list');list.replaceChildren();
-  const screen=[view,tab,filterBy[tab],[...hidden],items.length,+month].join('|');
+  const screen=[view,tab,filterBy[tab],[...hidden],items.length,posts.length,+month].join('|');
   list.classList.toggle('enter',screen!==lastScreen);lastScreen=screen;
   if(cal)return renderCalendar(list);
   if(settings)return renderSettings(list);
@@ -446,6 +478,12 @@ function draw(){
   $('filter').value=filterBy[tab];
   const test=FILTERS[tab].find(f=>f[0]===filterBy[tab])[2];
   const newest=(a,b)=>(b.due||0)-(a.due||0);
+  if(tab==='materials'){
+    const found=posts.filter(p=>!hidden.has(p.courseId)&&test(p)).sort((a,b)=>b.time-a.time);
+    list.append(...found.map(postCard));
+    if(!found.length)list.append(el('p','mut','Nothing here.'));
+    return;
+  }
 
   if(tab==='todo'){
     const l=shown().filter(i=>!isClosed(i)&&test(i)).sort((a,b)=>a.due-b.due);
@@ -479,7 +517,9 @@ function renderSearch(query){
   const terms=query.split(/\s+/);
   const found=items.filter(i=>{const text=(i.title+' '+i.course+' '+(i.scheme?.title||'')).toLocaleLowerCase();return terms.every(t=>text.includes(t))})
     .sort((a,b)=>(b.due||0)-(a.due||0));
-  list.append(el('p','mut',found.length+(found.length===1?' result':' results')),...found.map(card));
+  const also=posts.filter(p=>{const text=[p.title,p.course,p.text,...p.files.map(f=>f.title)].join(' ').toLocaleLowerCase();return terms.every(t=>text.includes(t))}).sort((a,b)=>b.time-a.time);
+  const total=found.length+also.length;
+  list.append(el('p','mut',total+(total===1?' result':' results')),...found.map(card),...also.map(postCard));
 }
 
 function renderCalendar(list){
@@ -642,6 +682,9 @@ $('demo').onclick=()=>{
     ...build(courses[1],[w('3','Integration homework 5',4,30),w('4','Vectors test 1',-12,40),w('7','Matrices worksheet',9,20)],[s('3','TURNED_IN'),s('4','RETURNED',34),s('7','CREATED')],[],[]),
     ...build(courses[2],[w('5','Poetry essay',-1,25)],[s('5','CREATED')],[],[])
   ];
+  const post=(id,title,name,days,text)=>({id,title,description:text,creationTime:new Date(Date.now()-days*864e5).toISOString(),materials:[{driveFile:{driveFile:{title:name}}}]});
+  posts=[...buildPosts(courses[0],[post('m1','Waves notes','Waves notes.pdf',2,'Read before the next lesson.')],[]),
+    ...buildPosts(courses[1],[post('m2','Integration formula sheet','Formula sheet.pdf',5,'')],[])];
   show();$('status').textContent='Demo data, not from your account.';render();
 };
 
