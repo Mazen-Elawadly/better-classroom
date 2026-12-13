@@ -179,7 +179,7 @@ button:active{transform:scale(.97)}
 const CLIENT_ID='328012638397-5hl33qiku52b4tu0ckcahs5bfn5fiosb.apps.googleusercontent.com';
 // Turn on only after the app's address is added under "Authorised redirect URIs" in Google Cloud,
 // otherwise Google shows an error page when the app tries to renew a sign-in.
-const AUTO_RENEW=false;
+const AUTO_RENEW=true;
 const SCOPES='openid email profile '+['courses.readonly','coursework.me.readonly','courseworkmaterials.readonly','announcements.readonly']
   .map(s=>'https://www.googleapis.com/auth/classroom.'+s).join(' ');
 const $=id=>document.getElementById(id);
