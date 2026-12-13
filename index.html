@@ -23,6 +23,7 @@ header{position:relative;z-index:10;display:flex;align-items:center;gap:10px;pad
 header::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--card);backdrop-filter:blur(var(--blur))}
 .card,.panel,.drop>summary,select,.day{backdrop-filter:blur(var(--blur));-webkit-backdrop-filter:blur(var(--blur))}
 header h1{margin-right:auto}
+#search{flex:0 1 340px;min-width:0;margin-right:auto;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:99px;padding:9px 16px}
 button,select{font:inherit;color:inherit;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 13px;cursor:pointer}
 button.pri{background:var(--acc);border-color:var(--acc);color:var(--on)}
 a{color:var(--acc)}
@@ -125,6 +126,8 @@ button:active{transform:scale(.97)}
 #menu{display:none}
 @media(max-width:760px){
   #menu{display:flex}
+  header{flex-wrap:wrap}
+  #search{order:1;flex:1 0 100%}
   #side{display:none;position:fixed;z-index:15;top:0;bottom:0;left:0;overflow:auto;background:color-mix(in srgb,var(--solid) 88%,transparent);box-shadow:0 0 30px #0006;backdrop-filter:blur(var(--blur));-webkit-backdrop-filter:blur(var(--blur))}
   #side::before{display:none}
   #side.open{display:block}
@@ -137,6 +140,7 @@ button:active{transform:scale(.97)}
 <header>
   <button class="icon" id="menu" aria-label="Menu" hidden><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
   <h1>Better Classroom</h1>
+  <input id="search" type="search" placeholder="Search assignments" aria-label="Search assignments" autocomplete="off" hidden>
   <details class="drop" id="settings" hidden>
     <summary aria-label="Settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:block"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.56-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51.97z"/></svg></summary>
     <div class="panel">
@@ -352,6 +356,8 @@ const shown=()=>items.filter(i=>!hidden.has(i.courseId));
 
 function render(){
   renderSide();renderClasses();
+  const query=$('search').value.trim().toLocaleLowerCase();
+  if(query)return renderSearch(query);
   const cal=view==='calendar',settings=view==='settings';
   $('tabs').hidden=cal||settings;$('filter').hidden=cal;$('filters').hidden=settings;
   for(const b of $('tabs').children)b.classList.toggle('on',b.dataset.tab===tab);
@@ -388,6 +394,17 @@ function render(){
   l=l.filter(test);
   list.append(...l.map(card));
   if(!l.length)list.append(el('p','mut','Nothing here.'));
+}
+
+// Search looks through every assignment, whatever tab or class is selected.
+function renderSearch(query){
+  $('tabs').hidden=true;$('filters').hidden=true;
+  const list=$('list');list.replaceChildren();
+  list.classList.toggle('enter',lastScreen!=='search');lastScreen='search';
+  const terms=query.split(/\s+/);
+  const found=items.filter(i=>{const text=(i.title+' '+i.course+' '+(i.scheme?.title||'')).toLocaleLowerCase();return terms.every(t=>text.includes(t))})
+    .sort((a,b)=>(b.due||0)-(a.due||0));
+  list.append(el('p','mut',found.length+(found.length===1?' result':' results')),...found.map(card));
 }
 
 function renderCalendar(list){
@@ -462,7 +479,7 @@ function renderSettings(list){
 function renderSide(){
   const side=$('side');side.replaceChildren();
   const nav=(icon,label,sub,on,fn,id)=>{
-    const b=btn('nav'+(on?' on':''),null,()=>{fn();side.classList.remove('open');render();scrollTo(0,0)});
+    const b=btn('nav'+(on?' on':''),null,()=>{fn();$('search').value='';side.classList.remove('open');render();scrollTo(0,0)});
     const t=el('span','',label);t.dir='auto';if(sub)t.append(el('small','',sub));
     b.append(tint(el('span','avatar',icon),id),t);side.append(b);
   };
@@ -506,7 +523,7 @@ function fillAccount(box){
   box.append(pic,t);
 }
 function show(){
-  $('login').hidden=true;$('shell').hidden=false;$('settings').hidden=false;$('menu').hidden=false;
+  $('login').hidden=true;$('shell').hidden=false;$('settings').hidden=false;$('menu').hidden=false;$('search').hidden=false;$('search').value='';
   $('switch').textContent=demo?'Sign in with Google':'Switch account';$('refresh').hidden=demo;
   account();
 }
@@ -517,6 +534,7 @@ $('refresh').onclick=()=>{$('settings').open=false;load()};
 $('out').onclick=()=>{if(token&&window.google)google.accounts.oauth2.revoke(token,()=>{});token=null;location.reload()};
 $('tabs').onclick=e=>{const t=e.target.dataset.tab;if(t){tab=t;render()}};
 $('filter').onchange=e=>{filterBy[tab]=e.target.value;render()};
+$('search').oninput=()=>{render();scrollTo(0,0)};
 $('menu').onclick=()=>$('side').classList.toggle('open');
 document.addEventListener('click',e=>{
   // A click that re-rendered its own button is no longer in the page, so ignore it.
