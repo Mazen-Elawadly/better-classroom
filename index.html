@@ -104,12 +104,7 @@ main{flex:1;min-width:0;max-width:820px;margin:0 auto;padding:16px 16px 48px}
 @keyframes pop{from{opacity:0;transform:translateY(calc(var(--dist) * -1)) scale(.97)}}
 @keyframes slide{from{transform:translateX(-100%)}}
 @keyframes drift{to{transform:translate(4%,-3%) scale(1.12)}}
-#list.enter>*,.group.opening>article{animation:rise var(--dur) ease-out backwards}
-#list.enter>:nth-child(2){animation-delay:var(--stagger)}
-#list.enter>:nth-child(3){animation-delay:calc(var(--stagger) * 2)}
-#list.enter>:nth-child(4){animation-delay:calc(var(--stagger) * 3)}
-#list.enter>:nth-child(5){animation-delay:calc(var(--stagger) * 4)}
-#list.enter>:nth-child(n+6){animation-delay:calc(var(--stagger) * 5)}
+#list.enter .tile,.group.opening>article{animation:rise var(--dur) ease-out backwards;animation-delay:calc(var(--stagger) * var(--i,0))}
 .drop[open]>.panel{animation:pop var(--dur) ease-out;transform-origin:top}
 #side.open{animation:slide var(--dur) ease-out}
 button,.drop>summary,article.card{transition:transform var(--dur),background var(--dur),border-color var(--dur)}
@@ -428,7 +423,13 @@ function card(i){
 }
 const shown=()=>items.filter(i=>!hidden.has(i.courseId));
 
+// Numbers every tile, including those inside sections, so they arrive one after another.
 function render(){
+  draw();
+  const tiles=[...$('list').children].flatMap(c=>c.classList.contains('group')?[c.firstChild,...(c.open?[...c.children].slice(1):[])]:[c]);
+  tiles.forEach((t,n)=>{t.classList.add('tile');t.style.setProperty('--i',Math.min(n,12))});
+}
+function draw(){
   renderSide();renderClasses();
   const query=$('search').value.trim().toLocaleLowerCase();
   if(query)return renderSearch(query);
@@ -454,7 +455,7 @@ function render(){
       const d=el('details','group'+(g.length?'':' empty')),s=el('summary','',name);
       s.append(el('b','',g.length));d.append(s,...g.map(card));
       d.open=g.length>0&&openGroups.has(name);
-      s.onclick=e=>{e.preventDefault();if(!g.length)return;list.classList.remove('enter');d.open=!d.open;d.classList.toggle('opening',d.open);d.open?openGroups.add(name):openGroups.delete(name)};
+      s.onclick=e=>{e.preventDefault();if(!g.length)return;list.classList.remove('enter');d.open=!d.open;d.classList.toggle('opening',d.open);[...d.children].slice(1).forEach((c,n)=>c.style.setProperty('--i',Math.min(n,12)));d.open?openGroups.add(name):openGroups.delete(name)};
       list.append(d);
     }
     return;
@@ -568,7 +569,7 @@ function renderSettings(list){
 function renderSide(){
   const side=$('side');side.replaceChildren();
   const nav=(icon,label,sub,on,fn,id)=>{
-    const b=btn('nav'+(on?' on':''),null,()=>{fn();$('search').value='';side.classList.remove('open');render();scrollTo(0,0)});
+    const b=btn('nav'+(on?' on':''),null,()=>{fn();lastScreen='';$('search').value='';side.classList.remove('open');render();scrollTo(0,0)});
     const t=el('span','',label);t.dir='auto';if(sub)t.append(el('small','',sub));
     b.append(tint(el('span','avatar',icon),id),t);side.append(b);
   };
