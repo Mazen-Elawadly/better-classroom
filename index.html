@@ -32,7 +32,13 @@ a{color:var(--acc)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .mut{color:var(--mut);font-size:13px}
 .title{font-weight:600;margin:2px 0}
-.files{margin:8px 0;overflow-wrap:anywhere}
+.files{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin:8px 0}
+/* Links on cards look like frosted glass buttons. */
+article a{display:inline-block;max-width:100%;overflow-wrap:anywhere;text-decoration:none;padding:6px 14px;margin:2px 0;border-radius:12px;
+  border:1px solid color-mix(in srgb,var(--ink) 12%,transparent);background:color-mix(in srgb,var(--ink) 6%,transparent);
+  backdrop-filter:blur(var(--blur));-webkit-backdrop-filter:blur(var(--blur));transition:background var(--dur),transform var(--dur)}
+article a:hover{background:color-mix(in srgb,var(--pick) 18%,transparent)}
+article a:active{transform:scale(.97)}
 .body{margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .body summary{cursor:pointer;color:var(--mut)}
 .tag{font-size:12px;border:1px solid currentColor;border-radius:99px;padding:2px 9px;font-variant-numeric:tabular-nums}
@@ -347,7 +353,7 @@ function files(list){return (list||[]).map(m=>{
 // Lower-cases and evens out Arabic letters and digits so names compare fairly.
 function norm(t){return String(t||'').replace(/[أإآ]/g,'ا').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d))}
 // Wording that is safe to trust even inside a long announcement.
-function saysScheme(t){return /mark(ing)?[\s_-]*(scheme|guide)|answer[\s_-]*key|model[\s_-]*answers?|worked[\s_-]*solutions|rubric|نموذج\s*(ال)?اجاب|اجابة\s*نموذجية|اجابات\s*(ال)?(واجب|امتحان|اختبار)|حل\s+(ال)?(واجب|امتحان|اختبار)/i.test(norm(t))}
+function saysScheme(t){return /[([]\s*ms\s*[)\]]|mark(ing)?[\s_-]*(scheme|guide)|answer[\s_-]*key|model[\s_-]*answers?|worked[\s_-]*solutions|rubric|نموذج\s*(ال)?اجاب|اجابة\s*نموذجية|اجابات\s*(ال)?(واجب|امتحان|اختبار)|حل\s+(ال)?(واجب|امتحان|اختبار)/i.test(norm(t))}
 // File names are short, so shorter hints count there: "MS", "_ms_", "answers".
 function isScheme(t){t=String(t||'');return saysScheme(t)
   ||/(?<![a-z])answers(?![a-z])|solutions[\s_-]+to(?![a-z])|(ال)?اجابات/i.test(norm(t))
@@ -461,7 +467,7 @@ function countdown(due){
 const STATE={in:['Handed in','grn'],returned:['Handed in and returned','grn'],returnedNoWork:['Returned, no hand-in recorded','amb'],missing:['Not handed in','red'],unknown:['Hand-in status unavailable','amb']};
 function fileList(list){
   const box=el('div','files');
-  for(const f of list){const row=el('div');row.dir='auto';row.append('📎 ',link(f.title||f.url||'Attachment',f.url));box.append(row)}
+  for(const f of list){const row=el('div');row.dir='auto';row.append(link('📎 '+(f.title||f.url||'Attachment'),f.url));box.append(row)}
   return box;
 }
 function postCard(p){
