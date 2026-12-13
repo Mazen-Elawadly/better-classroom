@@ -177,6 +177,9 @@ button:active{transform:scale(.97)}
 <script src="https://accounts.google.com/gsi/client" async></script>
 <script>
 const CLIENT_ID='328012638397-5hl33qiku52b4tu0ckcahs5bfn5fiosb.apps.googleusercontent.com';
+// Turn on only after the app's address is added under "Authorised redirect URIs" in Google Cloud,
+// otherwise Google shows an error page when the app tries to renew a sign-in.
+const AUTO_RENEW=false;
 const SCOPES='openid email profile '+['courses.readonly','coursework.me.readonly','courseworkmaterials.readonly','announcements.readonly']
   .map(s=>'https://www.googleapis.com/auth/classroom.'+s).join(' ');
 const $=id=>document.getElementById(id);
@@ -242,6 +245,43 @@ function checkDue(){
 }
 
 /* ---------- Google ---------- */
+// The sign-in is kept on this device so a refresh or app update does not ask again.
+let expiresAt=0,lastInput=Date.now();
+function keep(){store.set('session',{token,expiresAt,user})}
+// Google sign-ins last about an hour. This hops to Google and straight back without showing anything.
+function renew(){
+  if(!navigator.onLine)return false;
+  const session=store.get('session');
+  const state=Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2);
+  try{sessionStorage.setItem('renew',JSON.stringify({state,view,tab,at:Date.now()}))}catch{return false}
+  const q=new URLSearchParams({client_id:CLIENT_ID,redirect_uri:location.origin+location.pathname.replace(/index\.html$/,''),
+    response_type:'token',scope:SCOPES,prompt:'none',state,include_granted_scopes:'true'});
+  if(session?.user?.email)q.set('login_hint',session.user.email);
+  location.assign('https://accounts.google.com/o/oauth2/v2/auth?'+q);
+  return true;
+}
+function enter(){demo=false;expired=false;show();load()}
+function resume(){
+  let asked=null;try{asked=JSON.parse(sessionStorage.getItem('renew'))}catch{}
+  const back=new URLSearchParams(location.hash.slice(1));
+  if(back.has('state')){
+    history.replaceState(null,'',location.pathname+location.search);
+    // Only accept an answer to a request this tab actually made.
+    if(asked&&back.get('state')===asked.state){
+      const session=store.get('session');
+      if(back.get('access_token')&&session){
+        token=back.get('access_token');expiresAt=Date.now()+(+back.get('expires_in')||3600)*1000;
+        user=session.user;view=asked.view;tab=asked.tab;keep();return enter();
+      }
+      store.set('session',null);$('msg').textContent='Please sign in again.';return;
+    }
+  }
+  const session=store.get('session');
+  if(!session)return;
+  if(session.expiresAt>Date.now()+6e4){token=session.token;expiresAt=session.expiresAt;user=session.user;return enter()}
+  // At most one try per minute, so a failure can never loop.
+  if(AUTO_RENEW&&!(asked&&Date.now()-asked.at<6e4))renew();
+}
 function signIn(prompt){
   $('msg').textContent='';
   if(!window.google?.accounts)return $('msg').textContent='Google sign-in has not loaded. Check your connection and try again.';
@@ -250,10 +290,11 @@ function signIn(prompt){
     callback:async r=>{
       if(r.error)return fail('Sign-in failed: '+r.error);
       token=r.access_token;demo=false;expired=false;busy=false;user=null;courses=[];items=[];view='list';tab='todo';
+      expiresAt=Date.now()+(+r.expires_in||3600)*1000;keep();
       show();load();
       try{
         const u=await fetch('https://www.googleapis.com/oauth2/v3/userinfo',{headers:{Authorization:'Bearer '+r.access_token}});
-        if(u.ok&&token===r.access_token){user=await u.json();account()}
+        if(u.ok&&token===r.access_token){user=await u.json();keep();account()}
       }catch{}
     },
     error_callback:e=>fail('Sign-in did not finish: '+e.type)
@@ -303,7 +344,7 @@ async function load(quiet){
   }catch(e){
     if(mine!==loadId)return;
     busy=false;
-    if(e.status===401&&!expired){expired=true;notify('Sign in again','Better Classroom can no longer check for new assignments.','expired')}
+    if(e.status===401&&!expired){expired=true;store.set('session',null);notify('Sign in again','Better Classroom can no longer check for new assignments.','expired')}
     if(quiet&&e.status!==401)return;
     $('status').textContent=e.message;
   }
@@ -489,7 +530,7 @@ function renderSettings(list){
   const note=el('div','mut'),supported='Notification' in window;
   note.textContent=!supported?'This browser does not support notifications here.':
     Notification.permission==='denied'?'Notifications are blocked. Allow them for this site in your browser settings.':
-    'Alerts for new assignments, and one hour before unfinished work is due. They only arrive while Better Classroom is open. Sign-in lasts about an hour, so after that use Switch account to keep getting new ones.';
+    'Alerts for new assignments, and one hour before unfinished work is due. They only arrive while Better Classroom is open.'+(AUTO_RENEW?'':' Sign-in lasts about an hour, so after that use Switch account to keep getting new ones.')+'';
   const toggle=pressed(btn('',canNotify()?'Turn off':'Turn on',async()=>{
     if(canNotify())notifyOn=false;
     else notifyOn=await Notification.requestPermission()==='granted';
@@ -590,7 +631,7 @@ function show(){
 $('signin').onclick=()=>signIn();
 $('switch').onclick=()=>{$('settings').open=false;signIn('select_account')};
 $('refresh').onclick=()=>{$('settings').open=false;load()};
-$('out').onclick=()=>{if(token&&window.google)google.accounts.oauth2.revoke(token,()=>{});token=null;location.reload()};
+$('out').onclick=()=>{if(token&&window.google)google.accounts.oauth2.revoke(token,()=>{});token=null;store.set('session',null);location.reload()};
 $('tabs').onclick=e=>{const t=e.target.dataset.tab;if(t){tab=t;render()}};
 $('filter').onchange=e=>{filterBy[tab]=e.target.value;render()};
 $('search').oninput=()=>{render();scrollTo(0,0)};
@@ -619,6 +660,15 @@ $('demo').onclick=()=>{
 
 setInterval(checkDue,30000);
 setInterval(()=>{if(token&&!demo&&canNotify())load(true)},3e5);
+
+// Renew shortly before the sign-in runs out, preferably while nobody is using the page.
+for(const type of ['pointerdown','keydown','scroll'])addEventListener(type,()=>lastInput=Date.now(),{passive:true});
+setInterval(()=>{
+  if(!AUTO_RENEW||!token||demo||expired)return;
+  const left=expiresAt-Date.now(),idle=document.hidden||Date.now()-lastInput>6e4;
+  if((left<5*6e4&&idle)||left<9e4)renew();
+},30000);
+resume();
 
 // Only the countdown text changes each second, so open menus and lists stay put.
 setInterval(()=>{
