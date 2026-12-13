@@ -409,7 +409,7 @@ function related(a,b){
   if(!sameNumbers(a,b))return false;
   if(close)return true;
   // With no topic words, the type of work and its number or date must both agree ("HW 3").
-  return !xr.length&&!yr.length&&kinds(a).some(k=>kinds(b).includes(k))&&(numbers(a)!==''||date(a)!=='');
+  return !xr.length&&!yr.length&&(kinds(a).some(k=>kinds(b).includes(k))||x.includes('ch')&&y.includes('ch'))&&(numbers(a)!==''||date(a)!=='');
 }
 function schemePosts(mats,anns){
   const out=[];
