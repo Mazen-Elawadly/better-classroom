@@ -401,17 +401,20 @@ function wrongKind(post,names){
 function date(t){const m=norm(t).match(/(?<![\d\/])([0-3]?\d)[\/._-]([01]?\d)(?![\d\/])/);return m&&+m[1]>0&&+m[1]<=31&&+m[2]>0&&+m[2]<=12?+m[1]+'/'+ +m[2]:''}
 function related(a,b){
   const x=words(a),y=words(b);
-  if(date(a)!==date(b)||!sameNumbers(a,b))return false;
-  const real=l=>l.filter(w=>!/^\d+$/.test(w)),xr=real(x),yr=real(y);
-  const common=xr.filter(w=>yr.includes(w)).length;
-  if(common>0&&common>=Math.ceil(Math.min(xr.length,yr.length)*0.6))return true;
+  if(date(a)!==date(b))return false;
+  const real=l=>[...new Set(l.filter(w=>!/^\d+$/.test(w)&&!['ch','part','u','l'].includes(w)))],xr=real(x),yr=real(y);
+  const common=xr.filter(w=>yr.includes(w)).length,close=common>0&&common>=Math.ceil(Math.min(xr.length,yr.length)*0.6);
+  // A name with no chapter or number at all can still match on its topic, if two topic words agree.
+  if(!numbers(a)!==!numbers(b))return close&&common>=2;
+  if(!sameNumbers(a,b))return false;
+  if(close)return true;
   // With no topic words, the type of work and its number or date must both agree ("HW 3").
   return !xr.length&&!yr.length&&kinds(a).some(k=>kinds(b).includes(k))&&(numbers(a)!==''||date(a)!=='');
 }
 function schemePosts(mats,anns){
   const out=[];
   for(const p of [...(mats||[]),...(anns||[])]){
-    const head=p.title||p.text||'',f=files(p.materials),flagged=saysScheme(head);
+    const head=p.title||p.text||'',f=files(p.materials),flagged=saysScheme(head)||isScheme(p.title);
     let hits=f.filter(x=>isScheme(x.title));
     if(!hits.length&&flagged)hits=f.length?f:[{title:head.slice(0,80)}];
     for(const h of hits)out.push({title:h.title||head.slice(0,80),head,url:h.url||p.alternateLink,topic:p.topicId});
