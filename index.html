@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Better Classroom</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--ink:#17191e;--mut:#646a76;--line:#e3e5ea;--acc:#2f5bea;--red:#c62f2f;--amb:#9a6200;--grn:#18794a}
+@media(prefers-color-scheme:dark){:root{--bg:#111318;--card:#1a1d24;--ink:#eceef2;--mut:#9aa1ae;--line:#2b2f39;--acc:#7d9bff;--red:#ff7b7b;--amb:#f0b54a;--grn:#59d199}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:20px 16px 48px}
+h1{margin:0;font-size:24px}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:16px}
+button,input,select{font:inherit;color:inherit;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 13px}
+button{cursor:pointer}
+button.pri,button.on{background:var(--acc);border-color:var(--acc);color:var(--bg)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.mut{color:var(--mut);font-size:13px}
+.title{font-weight:600;margin:2px 0}
+.tag{font-size:12px;border:1px solid currentColor;border-radius:99px;padding:2px 9px}
+.red{color:var(--red)}.amb{color:var(--amb)}.grn{color:var(--grn)}
+a{color:var(--acc)}
+#clientId{width:100%;margin:8px 0}
+li{margin-bottom:6px}
+code{overflow-wrap:anywhere}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Better Classroom</h1><div class="row"><button id="refresh" hidden>Refresh</button><button id="out" hidden>Sign out</button></div></header>
+
+<section id="login">
+  <div class="card">
+    <p style="margin-top:0">Your Classroom deadlines, hand-ins, mark schemes and marks in one place. It only reads your data and can't change or submit anything.</p>
+    <label class="mut" for="clientId">Google OAuth Client ID (one-time setup)</label>
+    <input id="clientId" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off">
+    <div class="row"><button class="pri" id="signin">Sign in with Google</button><button id="demo">Try demo</button></div>
+    <p id="msg" class="red" role="alert"></p>
+  </div>
+  <details class="card"><summary>How to get a Client ID</summary>
+    <ol>
+      <li>Go to <a href="https://console.cloud.google.com" target="_blank" rel="noopener">console.cloud.google.com</a> and create a project.</li>
+      <li>Under APIs &amp; Services &gt; Library, enable <b>Google Classroom API</b>.</li>
+      <li>Set up the OAuth consent screen (Google Auth Platform). Choose External, and add your school email as a test user.</li>
+      <li>Create an OAuth client of type <b>Web application</b>.</li>
+      <li>Under Authorised JavaScript origins, add exactly: <code id="origin"></code></li>
+      <li>Copy the Client ID into the box above. You don't need the client secret.</li>
+    </ol>
+  </details>
+</section>
+
+<section id="app" hidden>
+  <div id="status" class="mut" role="status"></div>
+  <div class="row" style="margin:10px 0" id="tabs">
+    <button data-tab="todo" class="on">To do</button><button data-tab="done">Handed in</button><button data-tab="marks">Marks</button>
+    <select id="course" aria-label="Class"></select>
+  </div>
+  <div id="list"></div>
+</section>
+</main>
+
+<script src="https://accounts.google.com/gsi/client" async></script>
+<script>
+const SCOPES=['courses.readonly','coursework.me.readonly','courseworkmaterials.readonly','announcements.readonly']
+  .map(s=>'https://www.googleapis.com/auth/classroom.'+s).join(' ');
+const $=id=>document.getElementById(id);
+let token=null,items=[],tab='todo',demo=false;
+
+const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+$('clientId').value=store.get('clientId')||'';
+$('origin').textContent=location.protocol==='file:'?'(host this file first: opening it directly will not work)':location.origin;
+
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function link(text,url){const a=el('a','',text);if(/^https:\/\//.test(url||'')){a.href=url;a.target='_blank';a.rel='noopener'}return a}
+
+/* ---------- Google ---------- */
+$('signin').onclick=()=>{
+  const id=$('clientId').value.trim();
+  $('msg').textContent='';
+  if(!id)return $('msg').textContent='Paste your Client ID first (see the steps below).';
+  if(!window.google?.accounts)return $('msg').textContent='Google sign-in has not loaded. Check your connection and try again.';
+  store.set('clientId',id);
+  google.accounts.oauth2.initTokenClient({
+    client_id:id,scope:SCOPES,
+    callback:r=>{if(r.error)return $('msg').textContent='Sign-in failed: '+r.error;token=r.access_token;demo=false;show();load()},
+    error_callback:e=>$('msg').textContent='Sign-in did not finish: '+e.type
+  }).requestAccessToken();
+};
+async function api(path,key,params={}){
+  let out=[],page='';
+  do{
+    const q=new URLSearchParams({...params,pageSize:100});if(page)q.set('pageToken',page);
+    const r=await fetch('https://classroom.googleapis.com/v1/'+path+'?'+q,{headers:{Authorization:'Bearer '+token}});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(r.status===401?'Session expired. Sign out and sign in again.':(j.error?.message||'Request failed ('+r.status+')'));
+    out=out.concat(j[key]||[]);page=j.nextPageToken;
+  }while(page);
+  return out;
+}
+async function load(){
+  $('status').textContent='Loading your classes…';items=[];render();
+  try{
+    const courses=await api('courses','courses',{studentId:'me',courseStates:'ACTIVE'});
+    const failed=new Set();
+    for(const c of courses){
+      $('status').textContent='Loading '+c.name+'…';
+      const safe=p=>p.catch(e=>{failed.add(c.name+': '+e.message);return null});
+      const base='courses/'+c.id+'/';
+      const [work,subs,mats,anns]=await Promise.all([
+        safe(api(base+'courseWork','courseWork')),
+        safe(api(base+'courseWork/-/studentSubmissions','studentSubmissions',{userId:'me'})),
+        safe(api(base+'courseWorkMaterials','courseWorkMaterial')),
+        safe(api(base+'announcements','announcements'))
+      ]);
+      items.push(...build(c.name,work||[],subs,mats,anns));
+    }
+    $('status').textContent='Updated '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+(failed.size?' · Some data could not load: '+[...failed].join('; '):'')+(courses.length?'':' · No active classes found on this account.');
+  }catch(e){$('status').textContent=e.message}
+  courseOptions();render();
+}
+
+/* ---------- Logic ---------- */
+function files(list){return (list||[]).map(m=>{
+  const d=m.driveFile?.driveFile,x=d||m.link||m.form||m.youtubeVideo||{};
+  return {title:x.title||'',url:x.alternateLink||x.url||x.formUrl}})}
+function isScheme(t){return /mark(ing)?[\s_-]*scheme|answer[\s_-]*(key|sheet)|model[\s_-]*answers?|rubric/i.test(t)
+  ||/(^|[^A-Za-z])MS([^A-Za-z]|$)/.test(t)||/_ms(_|\.|\d|$)/i.test(t)}
+const SKIP=new Set('the a an of for and to in on mark marking scheme ms answer answers key model rubric homework hw assignment work sheet worksheet paper test quiz pdf docx doc'.split(' '));
+function words(t){return (t.toLowerCase().replace(/\.(pdf|docx?)$/,'').match(/[a-z]+|\d+/g)||[]).filter(w=>!SKIP.has(w))}
+function related(a,b){
+  const x=words(a),y=words(b),num=l=>l.filter(w=>/^\d+$/.test(w)).sort().join();
+  if(num(x)!==num(y))return false;
+  const common=x.filter(w=>y.includes(w)).length;
+  return common>0&&common>=Math.ceil(Math.min(x.length,y.length)*0.6);
+}
+function schemePosts(mats,anns){
+  const out=[];
+  for(const p of [...(mats||[]),...(anns||[])]){
+    const head=p.title||p.text||'',f=files(p.materials);
+    const hits=f.filter(x=>isScheme(x.title));
+    for(const h of hits)out.push({title:h.title,head,url:h.url||p.alternateLink});
+    if(!hits.length&&isScheme(head))out.push({title:head.slice(0,80),head,url:p.alternateLink});
+  }
+  return out;
+}
+function dueDate(w){
+  const d=w.dueDate;if(!d)return null;
+  const t=w.dueTime;
+  return t?new Date(Date.UTC(d.year,d.month-1,d.day,t.hours||0,t.minutes||0)):new Date(d.year,d.month-1,d.day,23,59);
+}
+function build(course,work,subs,mats,anns){
+  const posts=schemePosts(mats,anns);
+  return work.map(w=>{
+    const s=subs&&subs.find(x=>x.courseWorkId===w.id);
+    const turned=s?.submissionHistory?.some(h=>h.stateHistory?.state==='TURNED_IN');
+    let state='unknown';
+    if(s)state=s.state==='TURNED_IN'?'in':s.state==='RETURNED'?(turned?'returned':'returnedNoWork'):'missing';
+    const own=files(w.materials).find(f=>isScheme(f.title));
+    const match=own||posts.find(p=>related(p.title,w.title)||related(p.head,w.title));
+    return {course,title:w.title,url:s?.alternateLink||w.alternateLink,due:dueDate(w),state,late:!!s?.late,
+      grade:s?.assignedGrade,max:w.maxPoints,scheme:match||null,
+      schemeUnknown:!match&&(mats===null||anns===null),otherSchemes:!match&&posts.length>0};
+  });
+}
+
+/* ---------- Screen ---------- */
+function left(due){
+  const ms=due-Date.now(),a=Math.abs(ms),d=Math.floor(a/864e5),h=Math.floor(a/36e5)%24,m=Math.floor(a/6e4)%60;
+  const t=d?d+'d '+h+'h':h?h+'h '+m+'m':m+'m';
+  return ms<0?{text:t+' overdue',cls:'red'}:{text:t+' left',cls:ms<864e5?'red':ms<3*864e5?'amb':'grn'};
+}
+const isDone=i=>i.state==='in'||i.state==='returned';
+const STATE={in:['Handed in','grn'],returned:['Handed in and returned','grn'],returnedNoWork:['Returned, no hand-in recorded','amb'],missing:['Not handed in','red'],unknown:['Hand-in status unavailable','amb']};
+function card(i){
+  const c=el('article','card');
+  c.append(el('div','mut',i.course),el('div','title',i.title));
+  c.append(el('div','mut',i.due?'Due '+i.due.toLocaleString([],{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'No due date'));
+  const tags=el('div','row');tags.style.margin='8px 0';
+  const add=(t,cls)=>tags.append(el('span','tag '+cls,t));
+  if(i.due&&!isDone(i)&&i.state!=='returnedNoWork'){const l=left(i.due);add(l.text,l.cls)}
+  add(...STATE[i.state]);
+  if(i.late)add('Late','amb');
+  if(i.grade!=null)add('Mark: '+i.grade+(i.max?' / '+i.max:''),'');
+  c.append(tags);
+  const ms=el('div','mut');
+  if(i.scheme)ms.append('Mark scheme found: ',link(i.scheme.title,i.scheme.url));
+  else ms.textContent=i.schemeUnknown?'Mark scheme: couldn’t check':'Mark scheme: none matched'+(i.otherSchemes?' (this class has others, so check Classroom)':'');
+  c.append(ms,link('Open in Classroom',i.url));
+  return c;
+}
+function render(){
+  const cls=$('course').value;
+  let l=items.filter(i=>!cls||i.course===cls);
+  const list=$('list');list.replaceChildren();
+  if(tab==='todo')l=l.filter(i=>!isDone(i)&&i.state!=='returnedNoWork').sort((a,b)=>{
+    const rank=i=>!i.due?2:i.due<Date.now()?1:0;
+    return rank(a)-rank(b)||(rank(a)===1?b.due-a.due:a.due-b.due)});
+  if(tab==='done')l=l.filter(i=>isDone(i)||i.state==='returnedNoWork').sort((a,b)=>(b.due||0)-(a.due||0));
+  if(tab==='marks'){
+    l=l.filter(i=>i.grade!=null).sort((a,b)=>(b.due||0)-(a.due||0));
+    const g={};for(const i of l)if(i.max){const t=g[i.course]||=[0,0];t[0]+=i.grade;t[1]+=i.max}
+    for(const [n,[s,m]] of Object.entries(g)){const c=el('div','card');c.append(el('div','title',n+': '+Math.round(s/m*100)+'%'),el('div','mut',+s.toFixed(2)+' / '+m+' points across returned work (not weighted)'));list.append(c)}
+  }
+  list.append(...l.map(card));
+  if(!l.length)list.append(el('p','mut','Nothing here.'));
+}
+function courseOptions(){
+  const s=$('course'),old=s.value;
+  s.replaceChildren(new Option('All classes',''),...[...new Set(items.map(i=>i.course))].map(n=>new Option(n,n)));
+  s.value=old;if(s.selectedIndex<0)s.value='';
+}
+function show(){$('login').hidden=true;$('app').hidden=false;$('out').hidden=false;$('refresh').hidden=demo}
+$('tabs').onclick=e=>{const t=e.target.dataset.tab;if(!t)return;tab=t;for(const b of $('tabs').querySelectorAll('button'))b.classList.toggle('on',b===e.target);render()};
+$('course').onchange=render;
+$('refresh').onclick=load;
+$('out').onclick=()=>{if(token&&window.google)google.accounts.oauth2.revoke(token,()=>{});token=null;items=[];location.reload()};
+$('demo').onclick=()=>{
+  demo=true;show();
+  const at=days=>{const d=new Date(Date.now()+days*864e5);return{dueDate:{year:d.getUTCFullYear(),month:d.getUTCMonth()+1,day:d.getUTCDate()},dueTime:{hours:d.getUTCHours(),minutes:d.getUTCMinutes()}}};
+  const w=(id,title,days,max)=>({id,title,maxPoints:max,...at(days)});
+  const s=(courseWorkId,state,assignedGrade)=>({courseWorkId,state,assignedGrade,submissionHistory:state==='CREATED'?[]:[{stateHistory:{state:'TURNED_IN'}}]});
+  const file=t=>({materials:[{driveFile:{driveFile:{title:t}}}],title:t});
+  items=[
+    ...build('Physics (demo)',[w('1','Waves problem set 3',0.7,20),w('2','Forces quiz 2',-6,15)],[s('1','CREATED'),s('2','RETURNED',12)],[file('Forces quiz 2 mark scheme.pdf')],[]),
+    ...build('Maths (demo)',[w('3','Integration homework 5',4,30),w('4','Vectors test 1',-12,40)],[s('3','TURNED_IN'),s('4','RETURNED',34)],[],[]),
+    ...build('English (demo)',[w('5','Poetry essay',-1,25)],[s('5','CREATED')],[],[])
+  ];
+  $('status').textContent='Demo data, not from your account.';courseOptions();render();
+};
+setInterval(()=>{if(!$('app').hidden)render()},60000);
+</script>
+</body>
+</html>
