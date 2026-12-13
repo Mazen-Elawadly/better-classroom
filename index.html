@@ -42,12 +42,10 @@ a{color:var(--acc)}
 .drop>summary::-webkit-details-marker{display:none}
 .drop>summary.plain::after{content:" ▾";color:var(--mut)}
 .panel{position:absolute;z-index:20;top:calc(100% + 6px);left:0;min-width:240px;max-width:calc(100vw - 32px);max-height:60vh;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;box-shadow:0 8px 24px #0004}
-#settings .panel{left:auto;right:0;width:280px}
-#settings .panel button{width:100%;margin-top:6px}
 .check{display:flex;gap:10px;align-items:center;padding:7px 6px;cursor:pointer}
 .check input{width:17px;height:17px;flex:none;accent-color:var(--acc)}
 .avatar{width:36px;height:36px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--soft);font-weight:600;object-fit:cover}
-#account,.account{display:flex;gap:10px;align-items:center;padding:6px;overflow-wrap:anywhere}
+.account{display:flex;gap:10px;align-items:center;padding:6px;overflow-wrap:anywhere}
 
 body{display:flex;flex-direction:column}
 #shell{flex:1;display:flex;align-items:stretch}
@@ -141,15 +139,6 @@ button:active{transform:scale(.97)}
   <button class="icon" id="menu" aria-label="Menu" hidden><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
   <h1>Better Classroom</h1>
   <input id="search" type="search" placeholder="Search assignments" aria-label="Search assignments" autocomplete="off" hidden>
-  <details class="drop" id="settings" hidden>
-    <summary aria-label="Settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:block"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.56-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51.97z"/></svg></summary>
-    <div class="panel">
-      <div id="account"></div>
-      <button id="switch">Switch account</button>
-      <button id="refresh">Refresh</button>
-      <button id="out">Sign out</button>
-    </div>
-  </details>
 </header>
 
 <section id="login">
@@ -522,9 +511,9 @@ function renderSettings(list){
   const pressed=(b,on)=>{b.classList.toggle('pri',on);b.setAttribute('aria-pressed',on);return b};
 
   const who=el('div','account');fillAccount(who);
-  const actions=[btn('',$('switch').textContent,()=>$('switch').click())];
+  const actions=[btn('',demo?'Sign in with Google':'Switch account',()=>signIn('select_account'))];
   if(!demo)actions.push(btn('','Refresh',load));
-  actions.push(btn('','Sign out',()=>$('out').click()));
+  actions.push(btn('','Sign out',signOut));
   section('Account',who,row(...actions));
 
   const note=el('div','mut'),supported='Notification' in window;
@@ -610,7 +599,6 @@ function renderClasses(){
 }
 
 function account(){
-  fillAccount($('account'));
   if(view==='settings')render();
 }
 function fillAccount(box){
@@ -622,16 +610,12 @@ function fillAccount(box){
   const t=el('div');t.append(el('div','title',name),el('div','mut',demo?'Not a real account':user?.email||''));
   box.append(pic,t);
 }
+function signOut(){if(token&&window.google)google.accounts.oauth2.revoke(token,()=>{});token=null;store.set('session',null);location.reload()}
 function show(){
-  $('login').hidden=true;$('shell').hidden=false;$('settings').hidden=false;$('menu').hidden=false;$('search').hidden=false;$('search').value='';
-  $('switch').textContent=demo?'Sign in with Google':'Switch account';$('refresh').hidden=demo;
-  account();
+  $('login').hidden=true;$('shell').hidden=false;$('menu').hidden=false;$('search').hidden=false;$('search').value='';
 }
 
 $('signin').onclick=()=>signIn();
-$('switch').onclick=()=>{$('settings').open=false;signIn('select_account')};
-$('refresh').onclick=()=>{$('settings').open=false;load()};
-$('out').onclick=()=>{if(token&&window.google)google.accounts.oauth2.revoke(token,()=>{});token=null;store.set('session',null);location.reload()};
 $('tabs').onclick=e=>{const t=e.target.dataset.tab;if(t){tab=t;render()}};
 $('filter').onchange=e=>{filterBy[tab]=e.target.value;render()};
 $('search').oninput=()=>{render();scrollTo(0,0)};
