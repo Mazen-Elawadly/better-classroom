@@ -380,14 +380,21 @@ function samePaper(a,b){
 }
 const SKIP=new Set('the a an of for and to in on your mark marking scheme guide ms qp question questions answer answers key model worked solution solutions rubric homework hw assignment work sheet worksheet ws paper test quiz pdf docx doc pptx واجب الواجب نموذج اجابة الاجابة اجابات الاجابات حل امتحان الامتحان اختبار الاختبار'.split(' '));
 const SHORT={chapter:'ch',unit:'u',lesson:'l'};
-function words(t){return (norm(t).toLowerCase().replace(/\.(pdf|docx?|pptx?)$/,'').replace(/\d{1,2}[\/.]\d{1,2}([\/.]\d{2,4})?/g,' ').match(/\p{L}+|\d+/gu)||[])
-  .map(w=>SHORT[w]||(/^\d+$/.test(w)?String(+w):w)).filter(w=>!SKIP.has(w))}
-function numbers(t){return words(t).filter(w=>/^\d+$/.test(w)).sort().join()}
+// Exam series tags such as J27 or Nov26 say nothing about which piece of work it is.
+function words(t){return (norm(t).toLowerCase().replace(/\.(pdf|docx?|pptx?)$/,'').replace(/(?<![a-z])(j|jun|june|n|nov|march)[\s_-]?2\d(?!\d)/g,' ').replace(/\d{1,2}[\/.]\d{1,2}([\/.]\d{2,4})?/g,' ').match(/\p{L}+|\d+/gu)||[])
+  .map(w=>SHORT[w]||(/^\d+$/.test(w)?String(+w):/^[a-z]{4,}s$/.test(w)?w.slice(0,-1):w)).filter(w=>!SKIP.has(w))}
+function numbers(t){return [...new Set(words(t).filter(w=>/^\d+$/.test(w)))].sort().join()}
+// Numbers agree when one name's numbers are all in the other ("Part 1 MS" fits "Ch5 part 1").
+function sameNumbers(a,b){
+  const x=numbers(a).split(',').filter(Boolean),y=numbers(b).split(',').filter(Boolean);
+  if(!x.length||!y.length)return x.length===y.length;
+  return x.every(n=>y.includes(n))||y.every(n=>x.includes(n));
+}
 // "Quiz 3" answers do not belong to "Homework 3".
 function kind(t){const m=norm(t).toLowerCase().match(/(?<![a-z])(homework|hw|quiz|test|worksheet|ws)(?![a-z])/);return m?{hw:'homework',ws:'worksheet'}[m[1]]||m[1]:''}
 function related(a,b){
   const x=words(a),y=words(b);
-  if(numbers(a)!==numbers(b)||(kind(a)&&kind(b)&&kind(a)!==kind(b)))return false;
+  if(!sameNumbers(a,b)||(kind(a)&&kind(b)&&kind(a)!==kind(b)))return false;
   const common=x.filter(w=>y.includes(w)).length;
   return common>0&&common>=Math.ceil(Math.min(x.length,y.length)*0.6);
 }
@@ -427,8 +434,9 @@ function build(course,work,subs,mats,anns){
     let state='unknown';
     if(s)state=s.state==='TURNED_IN'?'in':s.state==='RETURNED'?(turned?'returned':'returnedNoWork'):'missing';
     const {scheme,maybe}=findScheme(w,posts);
+    const others=scheme?[]:[...new Map(posts.map(p=>[p.url||p.title,p])).values()];
     return {id:course.id+'/'+w.id,courseId:course.id,course:course.name,title:w.title,url:s?.alternateLink||w.alternateLink,due:dueDate(w),state,late:!!s?.late,
-      grade:s?.assignedGrade,max:w.maxPoints,scheme,maybe,files:files(w.materials),
+      grade:s?.assignedGrade,max:w.maxPoints,scheme,maybe,others,files:files(w.materials),
       schemeUnknown:!scheme&&(mats===null||anns===null),otherSchemes:!scheme&&posts.length>0};
   });
 }
@@ -467,7 +475,7 @@ function countdown(due){
 const STATE={in:['Handed in','grn'],returned:['Handed in and returned','grn'],returnedNoWork:['Returned, no hand-in recorded','amb'],missing:['Not handed in','red'],unknown:['Hand-in status unavailable','amb']};
 function fileList(list){
   const box=el('div','files');
-  for(const f of list){const row=el('div');row.dir='auto';row.append(link('📎 '+(f.title||f.url||'Attachment'),f.url));box.append(row)}
+  for(const f of new Map(list.map(f=>[f.url||f.title,f])).values()){const row=el('div');row.dir='auto';row.append(link('📎 '+(f.title||f.url||'Attachment'),f.url));box.append(row)}
   return box;
 }
 function postCard(p){
@@ -498,8 +506,13 @@ function card(i){
   const ms=el('div','mut');
   if(i.scheme)ms.append(i.scheme.sure?'Mark scheme found: ':'Likely mark scheme: ',link(i.scheme.title,i.scheme.url));
   else if(i.maybe.length){ms.append('Possible mark scheme, please check: ');i.maybe.forEach((m,n)=>ms.append(n?', ':'',link(m.title,m.url)))}
-  else ms.textContent=i.schemeUnknown?'Mark scheme: couldn’t check':'Mark scheme: none matched'+(i.otherSchemes?' (this class has others, so check Classroom)':'');
+  else ms.textContent=i.schemeUnknown?'Mark scheme: couldn’t check':'Mark scheme: none matched'+(i.otherSchemes?'':'');
   c.append(ms);
+  if(i.others.length){
+    const d=el('details','body'),box=el('div','files');
+    box.append(...i.others.map(o=>link(o.head&&o.head.slice(0,60)!==o.title?o.title+' ('+o.head.slice(0,60)+')':o.title,o.url)));
+    d.append(el('summary','',"See this class's mark schemes ("+i.others.length+')'),box);c.append(d);
+  }
   if(i.files.length)c.append(fileList(i.files));
   c.append(link('Open in Classroom',i.url));
   return c;
