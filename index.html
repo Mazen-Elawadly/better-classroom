@@ -378,10 +378,10 @@ function samePaper(a,b){
   if(['code','season','year','num'].some(k=>x[k]&&y[k]&&x[k]!==y[k]))return 'clash';
   return ['season','year','num'].every(k=>x[k]&&y[k])?'exact':'';
 }
-const SKIP=new Set('the a an of for and to in on your mark marking scheme guide ms qp question questions answer answers key model worked solution solutions rubric homework hw assignment work sheet worksheet ws paper test quiz pdf docx doc pptx واجب الواجب نموذج اجابة الاجابة اجابات الاجابات حل امتحان الامتحان اختبار الاختبار'.split(' '));
+const SKIP=new Set('classwork cw exam mock the a an of for and to in on your mark marking scheme guide ms qp question questions answer answers key model worked solution solutions rubric homework hw assignment work sheet worksheet ws paper test quiz pdf docx doc pptx واجب الواجب نموذج اجابة الاجابة اجابات الاجابات حل امتحان الامتحان اختبار الاختبار'.split(' '));
 const SHORT={chapter:'ch',unit:'u',lesson:'l'};
 // Exam series tags such as J27 or Nov26 say nothing about which piece of work it is.
-function words(t){return (norm(t).toLowerCase().replace(/\.(pdf|docx?|pptx?)$/,'').replace(/(?<![a-z])(j|jun|june|n|nov|march)[\s_-]?2\d(?!\d)/g,' ').replace(/\d{1,2}[\/.]\d{1,2}([\/.]\d{2,4})?/g,' ').match(/\p{L}+|\d+/gu)||[])
+function words(t){return (norm(t).toLowerCase().replace(/\.(pdf|docx?|pptx?)$/,'').replace(/(?<![a-z])(j|jun|june|n|nov|march)[\s_-]?2\d(?!\d)/g,' ').replace(/(?<!\d)[0-3]?\d[\/._-][01]?\d([\/._-]\d{2,4})?(?!\d)/g,' ').match(/\p{L}+|\d+/gu)||[])
   .map(w=>SHORT[w]||(/^\d+$/.test(w)?String(+w):/^[a-z]{4,}s$/.test(w)?w.slice(0,-1):w)).filter(w=>!SKIP.has(w))}
 function numbers(t){return [...new Set(words(t).filter(w=>/^\d+$/.test(w)))].sort().join()}
 // Numbers agree when one name's numbers are all in the other ("Part 1 MS" fits "Ch5 part 1").
@@ -390,13 +390,23 @@ function sameNumbers(a,b){
   if(!x.length||!y.length)return x.length===y.length;
   return x.every(n=>y.includes(n))||y.every(n=>x.includes(n));
 }
-// "Quiz 3" answers do not belong to "Homework 3".
-function kind(t){const m=norm(t).toLowerCase().match(/(?<![a-z])(homework|hw|quiz|test|worksheet|ws)(?![a-z])/);return m?{hw:'homework',ws:'worksheet'}[m[1]]||m[1]:''}
+// The type of work a name mentions. A quiz mark scheme only belongs to a quiz, and so on.
+function kinds(t){const same={hw:'homework',ws:'worksheet',cw:'classwork'};
+  return (norm(t).toLowerCase().match(/(?<![a-z])(homework|hw|quiz|test|exam|mock|worksheet|ws|classwork|cw)(?![a-z])/g)||[]).map(k=>same[k]||k)}
+function wrongKind(post,names){
+  const theirs=kinds(post.title+' '+post.head),ours=names.flatMap(kinds);
+  return theirs.length>0&&!theirs.some(k=>ours.includes(k));
+}
+// Dates such as 10/12 or 10_12 must agree, and are not the same thing as "quiz 10".
+function date(t){const m=norm(t).match(/(?<![\d\/])([0-3]?\d)[\/._-]([01]?\d)(?![\d\/])/);return m&&+m[1]>0&&+m[1]<=31&&+m[2]>0&&+m[2]<=12?+m[1]+'/'+ +m[2]:''}
 function related(a,b){
   const x=words(a),y=words(b);
-  if(!sameNumbers(a,b)||(kind(a)&&kind(b)&&kind(a)!==kind(b)))return false;
-  const common=x.filter(w=>y.includes(w)).length;
-  return common>0&&common>=Math.ceil(Math.min(x.length,y.length)*0.6);
+  if(date(a)!==date(b)||!sameNumbers(a,b))return false;
+  const real=l=>l.filter(w=>!/^\d+$/.test(w)),xr=real(x),yr=real(y);
+  const common=xr.filter(w=>yr.includes(w)).length;
+  if(common>0&&common>=Math.ceil(Math.min(xr.length,yr.length)*0.6))return true;
+  // With no topic words, the type of work and its number or date must both agree ("HW 3").
+  return !xr.length&&!yr.length&&kinds(a).some(k=>kinds(b).includes(k))&&(numbers(a)!==''||date(a)!=='');
 }
 function schemePosts(mats,anns){
   const out=[];
@@ -412,7 +422,7 @@ function findScheme(w,posts){
   const attached=files(w.materials),own=attached.find(f=>isScheme(f.title));
   if(own)return{scheme:{...own,sure:true},maybe:[]};
   const names=[w.title,...attached.map(f=>f.title).filter(Boolean)];
-  const open=posts.filter(p=>!names.some(n=>samePaper(n,p.title)==='clash'));
+  const open=posts.filter(p=>!wrongKind(p,names)&&!names.some(n=>samePaper(n,p.title)==='clash'));
   const exact=open.find(p=>names.some(n=>samePaper(n,p.title)==='exact'));
   if(exact)return{scheme:{...exact,sure:true},maybe:[]};
   const likely=open.find(p=>names.some(n=>related(p.title,n)||related(p.head,n)));
@@ -475,7 +485,7 @@ function countdown(due){
 const STATE={in:['Handed in','grn'],returned:['Handed in and returned','grn'],returnedNoWork:['Returned, no hand-in recorded','amb'],missing:['Not handed in','red'],unknown:['Hand-in status unavailable','amb']};
 function fileList(list){
   const box=el('div','files');
-  for(const f of new Map(list.map(f=>[f.url||f.title,f])).values()){const row=el('div');row.dir='auto';row.append(link('📎 '+(f.title||f.url||'Attachment'),f.url));box.append(row)}
+  for(const f of new Map(list.map(f=>[f.title||f.url,f])).values()){const row=el('div');row.dir='auto';row.append(link('📎 '+(f.title||f.url||'Attachment'),f.url));box.append(row)}
   return box;
 }
 function postCard(p){
