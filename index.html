@@ -208,6 +208,39 @@ function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className
 function link(text,url){const a=el('a','',text);if(/^https:\/\//.test(url||'')){a.href=url;a.target='_blank';a.rel='noopener'}return a}
 function btn(cls,text,fn){const b=el('button',cls,text);b.type='button';b.onclick=fn;return b}
 
+/* ---------- Notifications (only while the app is open) ---------- */
+let notifyOn=store.get('notify')===true,busy=false,expired=false;
+const worker='serviceWorker' in navigator&&location.protocol!=='file:'?navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).catch(()=>null):Promise.resolve(null);
+const canNotify=()=>notifyOn&&'Notification' in window&&Notification.permission==='granted';
+async function notify(title,body,tag){
+  if(!canNotify())return;
+  try{const reg=await worker;reg?await reg.showNotification(title,{body,tag}):new Notification(title,{body,tag})}catch{}
+}
+// The first time a class is seen it is only recorded, so existing work does not flood you.
+function checkNew(found){
+  if(!canNotify())return;
+  const seen=store.get('seen')||{},fresh=[];
+  for(const c of found){
+    const ids=items.filter(i=>i.courseId===c.id).map(i=>i.id);
+    if(seen[c.id])fresh.push(...items.filter(i=>i.courseId===c.id&&!seen[c.id].includes(i.id)&&!isClosed(i)));
+    seen[c.id]=[...new Set([...(seen[c.id]||[]),...ids])];
+  }
+  store.set('seen',seen);
+  if(fresh.length>3)notify(fresh.length+' new assignments',fresh.slice(0,3).map(i=>i.title).join(', ')+'…','new');
+  else for(const i of fresh)notify('New assignment: '+i.title,i.course+(i.due?' · due '+i.due.toLocaleString([],{weekday:'short',hour:'2-digit',minute:'2-digit'}):''),i.id);
+}
+function checkDue(){
+  if(!canNotify()||demo)return;
+  const done=store.get('reminded')||[];
+  for(const i of items){
+    const left=i.due-Date.now(),key=i.id+'@'+ +i.due;
+    if(!i.due||isClosed(i)||left<=0||left>36e5||done.includes(key))continue;
+    done.push(key);
+    notify('Due in '+Math.max(1,Math.round(left/6e4))+' min: '+i.title,i.course+' · not handed in yet',key);
+  }
+  store.set('reminded',done.slice(-200));
+}
+
 /* ---------- Google ---------- */
 function signIn(prompt){
   $('msg').textContent='';
@@ -216,7 +249,7 @@ function signIn(prompt){
     client_id:CLIENT_ID,scope:SCOPES,
     callback:async r=>{
       if(r.error)return fail('Sign-in failed: '+r.error);
-      token=r.access_token;demo=false;user=null;courses=[];items=[];view='list';tab='todo';
+      token=r.access_token;demo=false;expired=false;busy=false;user=null;courses=[];items=[];view='list';tab='todo';
       show();load();
       try{
         const u=await fetch('https://www.googleapis.com/oauth2/v3/userinfo',{headers:{Authorization:'Bearer '+r.access_token}});
@@ -234,21 +267,23 @@ async function api(path,key,params={}){
     const q=new URLSearchParams({...params,pageSize:100});if(page)q.set('pageToken',page);
     const r=await fetch('https://classroom.googleapis.com/v1/'+path+'?'+q,{headers:{Authorization:'Bearer '+auth}});
     const j=await r.json().catch(()=>({}));
-    if(!r.ok)throw new Error(r.status===401?'Session expired. Open settings and choose Switch account to sign in again.':(j.error?.message||'Request failed ('+r.status+')'));
+    if(!r.ok)throw Object.assign(new Error(r.status===401?'Session expired. Open settings and choose Switch account to sign in again.':(j.error?.message||'Request failed ('+r.status+')')),{status:r.status});
     out=out.concat(j[key]||[]);page=j.nextPageToken;
   }while(page);
   return out;
 }
-async function load(){
-  if(demo)return;
-  const mine=++loadId;
-  $('status').textContent='Loading your classes…';render();
+async function load(quiet){
+  quiet=quiet===true;
+  if(demo||(quiet&&(busy||expired)))return;
+  const mine=++loadId,say=t=>{if(!quiet)$('status').textContent=t};
+  busy=true;
+  if(!quiet){$('status').textContent='Loading your classes…';render()}
   try{
     const found=await api('courses','courses',{studentId:'me',courseStates:'ACTIVE'});
     const failed=new Set(),next=[];
     for(const c of found){
       if(mine!==loadId)return;
-      $('status').textContent='Loading '+c.name+'…';
+      say('Loading '+c.name+'…');
       const safe=p=>p.catch(e=>{failed.add(c.name+': '+e.message);return null});
       const base='courses/'+c.id+'/';
       const [work,subs,mats,anns]=await Promise.all([
@@ -260,10 +295,19 @@ async function load(){
       next.push(...build(c,work||[],subs,mats,anns));
     }
     if(mine!==loadId)return;
+    busy=false;
+    if(quiet&&failed.size)return;
     courses=found;items=next;
     $('status').textContent='Updated '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+(failed.size?' · Some data could not load: '+[...failed].join('; '):'')+(found.length?'':' · No active classes found on this account.');
-  }catch(e){if(mine!==loadId)return;$('status').textContent=e.message}
-  render();
+    checkNew(found.filter(c=>![...failed].some(f=>f.startsWith(c.name+': '))));checkDue();
+  }catch(e){
+    if(mine!==loadId)return;
+    busy=false;
+    if(e.status===401&&!expired){expired=true;notify('Sign in again','Better Classroom can no longer check for new assignments.','expired')}
+    if(quiet&&e.status!==401)return;
+    $('status').textContent=e.message;
+  }
+  if(!quiet||view!=='settings')render();
 }
 
 /* ---------- Logic ---------- */
@@ -442,6 +486,21 @@ function renderSettings(list){
   actions.push(btn('','Sign out',()=>$('out').click()));
   section('Account',who,row(...actions));
 
+  const note=el('div','mut'),supported='Notification' in window;
+  note.textContent=!supported?'This browser does not support notifications here.':
+    Notification.permission==='denied'?'Notifications are blocked. Allow them for this site in your browser settings.':
+    'Alerts for new assignments, and one hour before unfinished work is due. They only arrive while Better Classroom is open. Sign-in lasts about an hour, so after that use Switch account to keep getting new ones.';
+  const toggle=pressed(btn('',canNotify()?'Turn off':'Turn on',async()=>{
+    if(canNotify())notifyOn=false;
+    else notifyOn=await Notification.requestPermission()==='granted';
+    store.set('notify',notifyOn);
+    if(!demo){checkNew(courses);checkDue()}
+    render();
+  }),false);
+  toggle.disabled=!supported;
+  const extra=canNotify()?[btn('','Send test',()=>notify('Better Classroom','Notifications are working.','test'))]:[];
+  section('Notifications',note,row(toggle,...extra));
+
   section('Theme',row(...['dark','light'].map(t=>pressed(btn('',t==='dark'?'Dark':'Light',()=>{look.theme=t;applyLook();render()}),look.theme===t))));
 
   const sw=el('div','swatches'),custom=el('input');
@@ -557,6 +616,9 @@ $('demo').onclick=()=>{
   ];
   show();$('status').textContent='Demo data, not from your account.';render();
 };
+
+setInterval(checkDue,30000);
+setInterval(()=>{if(token&&!demo&&canNotify())load(true)},3e5);
 
 // Only the countdown text changes each second, so open menus and lists stay put.
 setInterval(()=>{
