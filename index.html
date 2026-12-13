@@ -343,25 +343,70 @@ async function load(quiet){
 function files(list){return (list||[]).map(m=>{
   const d=m.driveFile?.driveFile,x=d||m.link||m.form||m.youtubeVideo||{};
   return {title:x.title||'',url:x.alternateLink||x.url||x.formUrl}})}
-function isScheme(t){return /mark(ing)?[\s_-]*scheme|answer[\s_-]*(key|sheet)|model[\s_-]*answers?|rubric/i.test(t)
-  ||/(^|[^A-Za-z])MS([^A-Za-z]|$)/.test(t)||/_ms(_|\.|\d|$)/i.test(t)}
-const SKIP=new Set('the a an of for and to in on mark marking scheme ms answer answers key model rubric homework hw assignment work sheet worksheet paper test quiz pdf docx doc'.split(' '));
-function words(t){return (t.toLowerCase().replace(/\.(pdf|docx?)$/,'').match(/\p{L}+|\d+/gu)||[]).filter(w=>!SKIP.has(w))}
+/* ---------- Mark scheme detection (uses names only; files are never opened) ---------- */
+// Lower-cases and evens out Arabic letters and digits so names compare fairly.
+function norm(t){return String(t||'').replace(/[أإآ]/g,'ا').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d))}
+// Wording that is safe to trust even inside a long announcement.
+function saysScheme(t){return /mark(ing)?[\s_-]*(scheme|guide)|answer[\s_-]*key|model[\s_-]*answers?|worked[\s_-]*solutions|rubric|نموذج\s*(ال)?اجاب|اجابة\s*نموذجية|اجابات\s*(ال)?(واجب|امتحان|اختبار)|حل\s+(ال)?(واجب|امتحان|اختبار)/i.test(norm(t))}
+// File names are short, so shorter hints count there: "MS", "_ms_", "answers".
+function isScheme(t){t=String(t||'');return saysScheme(t)
+  ||/(?<![a-z])answers(?![a-z])|solutions[\s_-]+to(?![a-z])|(ال)?اجابات/i.test(norm(t))
+  ||/(?<![A-Za-z])MS(?![A-Za-z]|\.?\s+[A-Z][a-z])/.test(t)
+  ||/_ms(?![a-z])|(?<![a-z])ms(\.\w{2,4})?$/i.test(t)}
+
+// Reads exam paper details, e.g. 0610_s23_qp_42 or "May/June 2023 Paper 42".
+function paper(name){
+  const t=norm(name).toLowerCase(),p={};
+  let m=t.match(/(?<!\d)(\d{4})[_\s-]+([msw])(\d{2})[_\s-]+(?:qp|ms|in|er)[_\s-]*(\d{1,2})(?!\d)/);
+  if(m)return{code:m[1],season:m[2],year:m[3],num:m[4]};
+  m=t.match(/(?<!\d)(\d{4})\/(\d{2})\/(f\/m|m\/j|o\/n)\/(\d{2})(?!\d)/);
+  if(m)return{code:m[1],num:m[2],season:{'f/m':'m','m/j':'s','o/n':'w'}[m[3]],year:m[4]};
+  if(m=t.match(/(?<![a-z])(feb|march|may|june?|oct|nov)[a-z]*/))p.season={feb:'m',march:'m',may:'s',jun:'s',june:'s',oct:'w',nov:'w'}[m[1]];
+  if(m=t.match(/(?<!\d)20(\d{2})(?!\d)/))p.year=m[1];
+  if(m=t.match(/(?<![a-z])(?:paper|p|variant|v)[\s_-]*(\d{1,2})(?!\d)/))p.num=m[1];
+  return p;
+}
+// 'exact' = same exam paper, 'clash' = clearly a different one.
+function samePaper(a,b){
+  const x=paper(a),y=paper(b);
+  if(['code','season','year','num'].some(k=>x[k]&&y[k]&&x[k]!==y[k]))return 'clash';
+  return ['season','year','num'].every(k=>x[k]&&y[k])?'exact':'';
+}
+const SKIP=new Set('the a an of for and to in on your mark marking scheme guide ms qp question questions answer answers key model worked solution solutions rubric homework hw assignment work sheet worksheet ws paper test quiz pdf docx doc pptx واجب الواجب نموذج اجابة الاجابة اجابات الاجابات حل امتحان الامتحان اختبار الاختبار'.split(' '));
+const SHORT={chapter:'ch',unit:'u',lesson:'l'};
+function words(t){return (norm(t).toLowerCase().replace(/\.(pdf|docx?|pptx?)$/,'').replace(/\d{1,2}[\/.]\d{1,2}([\/.]\d{2,4})?/g,' ').match(/\p{L}+|\d+/gu)||[])
+  .map(w=>SHORT[w]||(/^\d+$/.test(w)?String(+w):w)).filter(w=>!SKIP.has(w))}
+function numbers(t){return words(t).filter(w=>/^\d+$/.test(w)).sort().join()}
+// "Quiz 3" answers do not belong to "Homework 3".
+function kind(t){const m=norm(t).toLowerCase().match(/(?<![a-z])(homework|hw|quiz|test|worksheet|ws)(?![a-z])/);return m?{hw:'homework',ws:'worksheet'}[m[1]]||m[1]:''}
 function related(a,b){
-  const x=words(a),y=words(b),num=l=>l.filter(w=>/^\d+$/.test(w)).sort().join();
-  if(num(x)!==num(y))return false;
+  const x=words(a),y=words(b);
+  if(numbers(a)!==numbers(b)||(kind(a)&&kind(b)&&kind(a)!==kind(b)))return false;
   const common=x.filter(w=>y.includes(w)).length;
   return common>0&&common>=Math.ceil(Math.min(x.length,y.length)*0.6);
 }
 function schemePosts(mats,anns){
   const out=[];
   for(const p of [...(mats||[]),...(anns||[])]){
-    const head=p.title||p.text||'',f=files(p.materials);
-    const hits=f.filter(x=>isScheme(x.title));
-    for(const h of hits)out.push({title:h.title,head,url:h.url||p.alternateLink});
-    if(!hits.length&&isScheme(head))out.push({title:head.slice(0,80),head,url:p.alternateLink});
+    const head=p.title||p.text||'',f=files(p.materials),flagged=saysScheme(head);
+    let hits=f.filter(x=>isScheme(x.title));
+    if(!hits.length&&flagged)hits=f.length?f:[{title:head.slice(0,80)}];
+    for(const h of hits)out.push({title:h.title||head.slice(0,80),head,url:h.url||p.alternateLink,topic:p.topicId});
   }
   return out;
+}
+function findScheme(w,posts){
+  const attached=files(w.materials),own=attached.find(f=>isScheme(f.title));
+  if(own)return{scheme:{...own,sure:true},maybe:[]};
+  const names=[w.title,...attached.map(f=>f.title).filter(Boolean)];
+  const open=posts.filter(p=>!names.some(n=>samePaper(n,p.title)==='clash'));
+  const exact=open.find(p=>names.some(n=>samePaper(n,p.title)==='exact'));
+  if(exact)return{scheme:{...exact,sure:true},maybe:[]};
+  const likely=open.find(p=>names.some(n=>related(p.title,n)||related(p.head,n)));
+  if(likely)return{scheme:likely,maybe:[]};
+  // Same Classwork topic, and no number that points to a different piece of work.
+  const maybe=w.topicId?open.filter(p=>p.topic===w.topicId&&(!numbers(p.title)||names.some(n=>numbers(n)===numbers(p.title)))):[];
+  return{scheme:null,maybe:maybe.slice(0,3)};
 }
 function dueDate(w){
   const d=w.dueDate;if(!d)return null;
@@ -375,11 +420,10 @@ function build(course,work,subs,mats,anns){
     const turned=s?.submissionHistory?.some(h=>h.stateHistory?.state==='TURNED_IN');
     let state='unknown';
     if(s)state=s.state==='TURNED_IN'?'in':s.state==='RETURNED'?(turned?'returned':'returnedNoWork'):'missing';
-    const own=files(w.materials).find(f=>isScheme(f.title));
-    const match=own||posts.find(p=>related(p.title,w.title)||related(p.head,w.title));
+    const {scheme,maybe}=findScheme(w,posts);
     return {id:course.id+'/'+w.id,courseId:course.id,course:course.name,title:w.title,url:s?.alternateLink||w.alternateLink,due:dueDate(w),state,late:!!s?.late,
-      grade:s?.assignedGrade,max:w.maxPoints,scheme:match||null,files:files(w.materials),
-      schemeUnknown:!match&&(mats===null||anns===null),otherSchemes:!match&&posts.length>0};
+      grade:s?.assignedGrade,max:w.maxPoints,scheme,maybe,files:files(w.materials),
+      schemeUnknown:!scheme&&(mats===null||anns===null),otherSchemes:!scheme&&posts.length>0};
   });
 }
 // Materials, plus announcements that have something attached.
@@ -446,7 +490,8 @@ function card(i){
   c.append(tags);
   tint(c,i.courseId);
   const ms=el('div','mut');
-  if(i.scheme)ms.append('Mark scheme found: ',link(i.scheme.title,i.scheme.url));
+  if(i.scheme)ms.append(i.scheme.sure?'Mark scheme found: ':'Likely mark scheme: ',link(i.scheme.title,i.scheme.url));
+  else if(i.maybe.length){ms.append('Possible mark scheme, please check: ');i.maybe.forEach((m,n)=>ms.append(n?', ':'',link(m.title,m.url)))}
   else ms.textContent=i.schemeUnknown?'Mark scheme: couldn’t check':'Mark scheme: none matched'+(i.otherSchemes?' (this class has others, so check Classroom)':'');
   c.append(ms);
   if(i.files.length)c.append(fileList(i.files));
