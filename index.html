@@ -581,6 +581,8 @@ function renderSide(){
   for(const c of courses)nav([...c.name.trim()][0]||'?',c.name,c.section,single===c.id,()=>{view='list';hidden=new Set(courses.filter(x=>x!==c).map(x=>x.id));save()},c.id);
   nav('⚙','Settings',null,view==='settings',()=>view='settings');
   side.lastChild.style.marginTop='16px';
+  const me=btn('nav account',null,()=>{view='settings';$('search').value='';side.classList.remove('open');render();scrollTo(0,0)});
+  me.setAttribute('aria-label','Your account');fillAccount(me);side.append(me);
 }
 
 function save(){store.set('hiddenClasses',[...hidden])}
@@ -599,7 +601,7 @@ function renderClasses(){
 }
 
 function account(){
-  if(view==='settings')render();
+  if(view==='settings')render();else renderSide();
 }
 function fillAccount(box){
   box.replaceChildren();
