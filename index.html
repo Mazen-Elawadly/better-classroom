@@ -39,6 +39,29 @@ article a{display:inline-block;max-width:100%;overflow-wrap:anywhere;text-decora
   backdrop-filter:blur(var(--blur));-webkit-backdrop-filter:blur(var(--blur));transition:background var(--dur),transform var(--dur)}
 article a:hover{background:color-mix(in srgb,var(--pick) 18%,transparent)}
 article a:active{transform:scale(.97)}
+.opens{cursor:pointer}
+.titlebtn{border:0;background:none;padding:0;font:inherit;text-align:start;color:inherit}
+main.wide{max-width:1180px}
+.back{margin-bottom:12px}
+article.detail{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start}
+.detail>.card{margin:0;padding:20px}
+.detail>.card:first-child{flex:1 1 420px;min-width:0}
+.work{flex:1 0 270px;max-width:100%;display:flex;flex-direction:column;gap:12px;align-items:stretch}
+.work .row{justify-content:space-between}
+.work .tag{align-self:flex-start}
+.work a{text-align:center}
+.work a.go{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:600}
+.scheme{display:flex;flex-direction:column;gap:6px;overflow-wrap:anywhere}
+.dhead{display:flex;gap:14px;align-items:center;margin-bottom:10px}
+.dhead h2{font-size:26px;font-weight:500;min-width:0;overflow-wrap:anywhere}
+.points{margin-top:6px;font-weight:600;white-space:pre-wrap}
+.detail hr{border:0;border-top:1px solid var(--line);margin:18px 0}
+.desc{white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:16px}
+.desc a{padding:0 4px;margin:0}
+.attach{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.attach a{display:flex;gap:10px;align-items:center;padding:8px}
+.attach img,.attach b{width:56px;height:56px;flex:none;border-radius:8px;object-fit:cover;display:grid;place-items:center;font-size:26px}
+.attach span{min-width:0}
 .body{margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .body summary{cursor:pointer;color:var(--mut)}
 .tag{font-size:12px;border:1px solid currentColor;border-radius:99px;padding:2px 9px;font-variant-numeric:tabular-nums}
@@ -183,7 +206,7 @@ let courses=[],items=[],posts=[],view='list',tab='todo';
 let hidden=new Set(store.get('hiddenClasses')||[]);
 const look={theme:'dark',color:'#4f7cff',frost:40,motion:'subtle',custom:{},classes:{},...store.get('look')};
 const DEFAULTS={dark:{ink:'#eceef2',bg:'#0f1116',solid:'#1a1d24'},light:{ink:'#17191e',bg:'#eef0f5',solid:'#ffffff'}};
-let advancedOpen=false,lastScreen='';
+let advancedOpen=false,lastScreen='',openId=null,cameFrom='list';
 function tint(node,courseId){const c=look.classes[courseId];node.classList.toggle('tinted',!!c);c?node.style.setProperty('--c',c):node.style.removeProperty('--c');return node}
 function applyLook(){
   const r=document.documentElement;r.dataset.theme=look.theme;r.dataset.motion=look.motion;
@@ -246,7 +269,7 @@ function renew(){
   if(!navigator.onLine)return false;
   const session=store.get('session');
   const state=Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2);
-  try{sessionStorage.setItem('renew',JSON.stringify({state,view,tab,at:Date.now()}))}catch{return false}
+  try{sessionStorage.setItem('renew',JSON.stringify({state,view:view==='detail'?cameFrom:view,tab,at:Date.now()}))}catch{return false}
   const q=new URLSearchParams({client_id:CLIENT_ID,redirect_uri:location.origin+location.pathname.replace(/index\.html$/,''),
     response_type:'token',scope:SCOPES,prompt:'none',state,include_granted_scopes:'true'});
   if(session?.user?.email)q.set('login_hint',session.user.email);
@@ -348,7 +371,7 @@ async function load(quiet){
 /* ---------- Logic ---------- */
 function files(list){return (list||[]).map(m=>{
   const d=m.driveFile?.driveFile,x=d||m.link||m.form||m.youtubeVideo||{};
-  return {title:x.title||'',url:x.alternateLink||x.url||x.formUrl}})}
+  return {title:x.title||'',url:x.alternateLink||x.url||x.formUrl,thumb:x.thumbnailUrl}})}
 /* ---------- Mark scheme detection (uses names only; files are never opened) ---------- */
 // Lower-cases and evens out Arabic letters and digits so names compare fairly.
 function norm(t){return String(t||'').replace(/[أإآ]/g,'ا').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d))}
@@ -449,7 +472,7 @@ function build(course,work,subs,mats,anns){
     const {scheme,maybe}=findScheme(w,posts);
     const others=scheme?[]:[...new Map(posts.map(p=>[p.url||p.title,p])).values()];
     return {id:course.id+'/'+w.id,courseId:course.id,course:course.name,title:w.title,url:s?.alternateLink||w.alternateLink,due:dueDate(w),state,late:!!s?.late,
-      grade:s?.assignedGrade,max:w.maxPoints,scheme,maybe,others,files:files(w.materials),
+      grade:s?.assignedGrade,max:w.maxPoints,scheme,maybe,others,text:w.description||'',posted:new Date(w.creationTime||0),files:files(w.materials),
       schemeUnknown:!scheme&&(mats===null||anns===null),otherSchemes:!scheme&&posts.length>0};
   });
 }
@@ -502,7 +525,68 @@ function postCard(p){
   }
   if(p.files.length)c.append(fileList(p.files));
   c.append(link('Open in Classroom',p.url));
+  opens(c,title,p.id);
   return tint(c,p.courseId);
+}
+// Tapping a card opens its own page. Links and fold-outs on the card still work as usual.
+function openPage(id){
+  if(view!=='detail')cameFrom=view;
+  view='detail';openId=id;$('search').value='';history.pushState({page:id},'');render();scrollTo(0,0);
+}
+function opens(c,title,id){
+  c.classList.add('opens');c.onclick=e=>{if(!e.target.closest('a,details,button')&&!String(getSelection()))openPage(id)};
+  const b=btn('titlebtn',title.textContent,()=>openPage(id));title.replaceChildren(b);
+}
+// Turns web addresses inside a description into links.
+function rich(text){
+  const box=el('div','desc');box.dir='auto';
+  text.split(/(https?:\/\/[^\s<>]+)/).forEach((part,n)=>box.append(n%2?link(part,part):part));
+  return box;
+}
+function tiles(list){
+  const box=el('div','attach');
+  for(const f of new Map(list.map(f=>[f.title||f.url,f])).values()){
+    const a=link('',f.url),label=el('span','',f.title||f.url||'Attachment');label.dir='auto';
+    if(/^https:\/\//.test(f.thumb||'')){const img=el('img');img.src=f.thumb;img.alt='';img.referrerPolicy='no-referrer';img.onerror=()=>img.replaceWith(el('b','','📄'));a.append(img)}
+    else a.append(el('b','','📄'));
+    a.append(label);box.append(a);
+  }
+  return box;
+}
+function renderDetail(list){
+  const i=items.find(x=>x.id===openId),p=i?null:posts.find(x=>x.id===openId),it=i||p;
+  if(!it){view='list';return draw()}
+  const day=d=>d.toLocaleDateString([],{day:'numeric',month:'short',year:d.getFullYear()===new Date().getFullYear()?undefined:'numeric'});
+  const page=el('article','detail'),body=el('div','card');
+  const head=el('div','dhead'),title=el('h2','',it.title),where=el('div','mut',it.course);title.dir=where.dir='auto';
+  head.append(tint(el('span','avatar',i?'📋':'📕'),it.courseId),title);
+  body.append(head,where);
+  const posted=i?i.posted:p.time;
+  if(+posted)body.append(el('div','mut',(i?'Posted ':p.kind+' · ')+day(posted)));
+  if(i)body.append(el('div','points',(i.max?i.max+' points  |  ':'')+(i.due?'Due '+day(i.due)+', '+i.due.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'No due date')));
+  body.append(el('hr'));
+  if(it.text)body.append(rich(it.text));
+  if(it.files.length)body.append(tiles(it.files));
+  if(!it.text&&!it.files.length)body.append(el('p','mut','No description or attachments.'));
+  page.append(body);
+  if(i){
+    const side=el('div','card work');
+    const state=isDone(i)?['Handed in','grn']:i.state==='returnedNoWork'?['Returned','amb']:i.state==='unknown'?['Unknown','amb']:i.due&&i.due<Date.now()?['Missing','red']:['Assigned','grn'];
+    const top=el('div','row');top.append(el('h2','','Your work'),el('b',state[1],state[0]));side.append(top);
+    if(i.grade!=null)side.append(el('div','title','Mark: '+i.grade+(i.max?' / '+i.max:'')));
+    if(i.due&&!isClosed(i)){const l=countdown(i.due),t=el('span','tag '+l.cls,l.text);t.dataset.due=+i.due;side.append(t)}
+    const go=link(isClosed(i)?'View your work in Classroom':'Add work or mark as done',i.url);go.className='go';side.append(go);
+    side.append(el('div','mut','Handing in and comments open in Google Classroom.'));
+    const ms=el('div','scheme');
+    if(i.scheme)ms.append(el('div','mut',i.scheme.sure?'Mark scheme':'Likely mark scheme'),link(i.scheme.title,i.scheme.url));
+    else{
+      const list=i.maybe.length?i.maybe:i.others;
+      if(list.length)ms.append(el('div','mut',i.maybe.length?'Possible mark scheme, please check':'No match. This class’s mark schemes:'),...list.map(m=>link(m.title,m.url)));
+      else ms.append(el('div','mut',i.schemeUnknown?'Mark scheme: couldn’t check':'No mark scheme found'));
+    }
+    side.append(ms);page.append(side);
+  }else{const go=link('Open in Classroom',p.url);body.append(el('hr'),go)}
+  list.append(btn('back','← Back',()=>history.back()),page);
 }
 function card(i){
   const c=el('article','card');
@@ -521,6 +605,7 @@ function card(i){
   else if(i.maybe.length){ms.append('Possible mark scheme, please check: ');i.maybe.forEach((m,n)=>ms.append(n?', ':'',link(m.title,m.url)))}
   else ms.textContent=i.schemeUnknown?'Mark scheme: couldn’t check':'Mark scheme: none matched'+(i.otherSchemes?'':'');
   c.append(ms);
+  opens(c,title,i.id);
   if(i.others.length){
     const d=el('details','body'),box=el('div','files');
     box.append(...i.others.map(o=>link(o.head&&o.head.slice(0,60)!==o.title?o.title+' ('+o.head.slice(0,60)+')':o.title,o.url)));
@@ -542,14 +627,16 @@ function draw(){
   renderSide();renderClasses();
   const query=$('search').value.trim().toLocaleLowerCase();
   if(query)return renderSearch(query);
-  const cal=view==='calendar',settings=view==='settings';
-  $('tabs').hidden=cal||settings;$('filter').hidden=cal;$('filters').hidden=settings;
+  const cal=view==='calendar',settings=view==='settings',detail=view==='detail';
+  $('tabs').hidden=cal||settings||detail;$('filter').hidden=cal;$('filters').hidden=settings||detail;
+  document.querySelector('main').classList.toggle('wide',detail);
   for(const b of $('tabs').children)b.classList.toggle('on',b.dataset.tab===tab);
   const list=$('list');list.replaceChildren();
-  const screen=[view,tab,filterBy[tab],[...hidden],items.length,posts.length,+month].join('|');
+  const screen=[view,tab,filterBy[tab],[...hidden],items.length,posts.length,+month,view==='detail'&&openId].join('|');
   list.classList.toggle('enter',screen!==lastScreen);lastScreen=screen;
   if(cal)return renderCalendar(list);
   if(settings)return renderSettings(list);
+  if(detail)return renderDetail(list);
 
   $('filter').replaceChildren(...FILTERS[tab].map(f=>new Option(f[1],f[0])));
   $('filter').value=filterBy[tab];
@@ -736,6 +823,11 @@ function show(){
 }
 
 $('signin').onclick=()=>signIn();
+// The phone or browser Back button leaves an open page.
+addEventListener('popstate',e=>{
+  if(e.state?.page){openId=e.state.page;view='detail'}else if(view==='detail')view=cameFrom;else return;
+  render();
+});
 $('tabs').onclick=e=>{const t=e.target.dataset.tab;if(t){tab=t;render()}};
 $('filter').onchange=e=>{filterBy[tab]=e.target.value;render()};
 $('search').oninput=()=>{render();scrollTo(0,0)};
@@ -750,7 +842,7 @@ document.addEventListener('click',e=>{
 $('demo').onclick=()=>{
   demo=true;view='list';tab='todo';hidden=new Set();
   const at=days=>{const d=new Date(Date.now()+days*864e5);return{dueDate:{year:d.getUTCFullYear(),month:d.getUTCMonth()+1,day:d.getUTCDate()},dueTime:{hours:d.getUTCHours(),minutes:d.getUTCMinutes()}}};
-  const w=(id,title,days,max)=>({id,title,maxPoints:max,...(days==null?{}:at(days))});
+  const w=(id,title,days,max)=>({id,title,maxPoints:max,description:'P2 q 2, 3, 4, 5\nP4 q 2, 4, 5',creationTime:new Date(Date.now()-4*864e5).toISOString(),materials:[{driveFile:{driveFile:{title:title+'.pdf'}}}],...(days==null?{}:at(days))});
   const s=(courseWorkId,state,assignedGrade)=>({courseWorkId,state,assignedGrade,submissionHistory:state==='CREATED'?[]:[{stateHistory:{state:'TURNED_IN'}}]});
   const file=t=>({materials:[{driveFile:{driveFile:{title:t}}}],title:t});
   courses=[{id:'p',name:'Physics (demo)',section:'Group 2'},{id:'m',name:'Maths (demo)'},{id:'e',name:'English (demo)'}];
