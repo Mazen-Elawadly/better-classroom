@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Better Classroom</title>
+<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+<link rel="apple-touch-icon" href="icon-180.png">
 <style>
 :root{--on:#0f1116;color-scheme:dark;--bg:#0f1116;--solid:#1a1d24;--ink:#eceef2;--mut:#a3aab7;--line:#ffffff1f;--red:#ff7b7b;--amb:#f0b54a;--grn:#59d199;
   --pick:#4f7cff;--acc:color-mix(in srgb,var(--pick) 60%,white);--blur:12px;--fill:72%}
@@ -22,7 +24,8 @@ header{position:relative;z-index:10;display:flex;align-items:center;gap:10px;pad
 /* The header blurs through a layer behind it, so the gear menu inside can still blur the page. */
 header::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--card);backdrop-filter:blur(var(--blur))}
 .card,.panel,.drop>summary,select,.day{backdrop-filter:blur(var(--blur));-webkit-backdrop-filter:blur(var(--blur))}
-header h1{margin-right:auto}
+header h1{margin-right:auto;display:flex;align-items:center;gap:10px}
+.biglogo{display:block;margin:0 auto 14px}
 #search{flex:0 1 340px;min-width:0;margin-right:auto;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:99px;padding:9px 16px}
 button,select{font:inherit;color:inherit;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 13px;cursor:pointer}
 button.pri{background:var(--acc);border-color:var(--acc);color:var(--on)}
@@ -164,11 +167,12 @@ button:active{transform:scale(.97)}
 <body>
 <header>
   <button class="icon" id="menu" aria-label="Menu" hidden><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-  <h1>Better Classroom</h1>
+  <h1><img src="logo.png" alt="" width="40" height="32">Better Classroom</h1>
   <input id="search" type="search" placeholder="Search assignments and materials" aria-label="Search assignments and materials" autocomplete="off" hidden>
 </header>
 
 <section id="login">
+  <img class="biglogo" src="logo.png" alt="" width="132" height="104">
   <div class="card">
     <p style="margin-top:0">Your Classroom deadlines, hand-ins, mark schemes and marks in one place. It only reads your data and can't change or submit anything.</p>
     <div class="row"><button class="pri" id="signin">Sign in with Google</button><button id="demo">Try demo</button></div>
@@ -233,7 +237,7 @@ const worker='serviceWorker' in navigator&&location.protocol!=='file:'?navigator
 const canNotify=()=>notifyOn&&'Notification' in window&&Notification.permission==='granted';
 async function notify(title,body,tag){
   if(!canNotify())return;
-  try{const reg=await worker;reg?await reg.showNotification(title,{body,tag}):new Notification(title,{body,tag})}catch{}
+  try{const reg=await worker;reg?await reg.showNotification(title,{body,tag,icon:'icon-512.png'}):new Notification(title,{body,tag,icon:'icon-512.png'})}catch{}
 }
 // The first time a class is seen it is only recorded, so existing work does not flood you.
 function checkNew(found){
