@@ -534,7 +534,7 @@ function openPage(id){
   view='detail';openId=id;$('search').value='';history.pushState({page:id},'');render();scrollTo(0,0);
 }
 function opens(c,title,id){
-  c.classList.add('opens');c.onclick=e=>{if(!e.target.closest('a,details,button')&&!String(getSelection()))openPage(id)};
+  c.classList.add('opens');c.onclick=e=>{const own=e.target.closest('a,details,button');if(!(own&&c.contains(own))&&!String(getSelection()))openPage(id)};
   const b=btn('titlebtn',title.textContent,()=>openPage(id));title.replaceChildren(b);
 }
 // Turns web addresses inside a description into links.
