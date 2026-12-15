@@ -43,6 +43,7 @@ article a{display:inline-block;max-width:100%;overflow-wrap:anywhere;text-decora
 article a:hover{background:color-mix(in srgb,var(--pick) 18%,transparent)}
 article a:active{transform:scale(.97)}
 .opens{cursor:pointer}
+.dismiss{display:block;margin-top:8px}
 .titlebtn{border:0;background:none;padding:0;font:inherit;text-align:start;color:inherit}
 main.wide{max-width:1180px}
 .back{margin-bottom:12px}
@@ -185,7 +186,7 @@ button:active{transform:scale(.97)}
   <nav id="side"></nav>
   <main>
     <div id="status" class="mut" role="status"></div>
-    <div id="tabs"><button data-tab="todo">To do</button><button data-tab="done">Handed in</button><button data-tab="marks">Marks</button><button data-tab="materials">Materials</button></div>
+    <div id="tabs"><button data-tab="todo">To do</button><button data-tab="done">Handed in</button><button data-tab="marks">Marks</button><button data-tab="materials">Materials</button><button data-tab="dismissed">Dismissed</button></div>
     <div class="row" id="filters">
       <details class="drop" id="classes"><summary class="plain"></summary><div class="panel"></div></details>
       <select id="filter" aria-label="Filter"></select>
@@ -223,7 +224,9 @@ function applyLook(){
   store.set('look',look);
 }
 applyLook();
-const filterBy={todo:'all',done:'all',marks:'all',materials:'all'};
+const filterBy={todo:'all',done:'all',marks:'all',materials:'all',dismissed:'all'};
+let dismissed=new Set(store.get('dismissed')||[]);
+function setDismissed(id,on){on?dismissed.add(id):dismissed.delete(id);store.set('dismissed',[...dismissed]);render()}
 const openGroups=new Set(['Missed','This week']),openCards=new Set();
 let month=new Date(new Date().getFullYear(),new Date().getMonth(),1),picked=new Date().toDateString();
 
@@ -502,6 +505,7 @@ function group(i){
 const FILTERS={
   todo:[['all','All to do',()=>true],['day','Due in 24 hours',i=>i.due&&i.due>Date.now()&&i.due-Date.now()<864e5],['ms','Has mark scheme',i=>i.scheme],['noms','No mark scheme found',i=>!i.scheme]],
   done:[['all','All handed in',()=>true],['marked','Marked',i=>i.grade!=null],['unmarked','Not marked yet',i=>i.grade==null],['late','Late',i=>i.late],['ms','Has mark scheme',i=>i.scheme]],
+  dismissed:[['all','All dismissed',()=>true],['missed','Was overdue',i=>i.due&&i.due<Date.now()]],
   materials:[['all','Everything',()=>true],['material','Materials only',p=>p.kind==='Material'],['announcement','Announcements only',p=>p.kind==='Announcement'],['ms','Mark schemes',p=>isScheme(p.title)||p.files.some(f=>isScheme(f.title))]],
   marks:[['all','All marks',()=>true],['high','80% and above',i=>i.max&&i.grade/i.max>=.8],['low','Below 80%',i=>i.max&&i.grade/i.max<.8],['ms','Has mark scheme',i=>i.scheme]]
 };
@@ -592,7 +596,7 @@ function renderDetail(list){
   }else{const go=link('Open in Classroom',p.url);body.append(el('hr'),go)}
   list.append(btn('back','← Back',()=>history.back()),page);
 }
-function card(i){
+function card(i,mode){
   const c=el('article','card');
   const name=el('div','mut',i.course),title=el('div','title',i.title);name.dir=title.dir='auto';
   c.append(name,title,el('div','mut',i.due?'Due '+i.due.toLocaleString([],{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'No due date'));
@@ -610,6 +614,7 @@ function card(i){
   else ms.textContent=i.schemeUnknown?'Mark scheme: couldn’t check':'Mark scheme: none matched'+(i.otherSchemes?'':'');
   c.append(ms);
   opens(c,title,i.id);
+  if(mode){const b=btn('dismiss',mode==='dismiss'?'Dismiss':'Restore',()=>setDismissed(i.id,mode==='dismiss'));c.append(b)}
   if(i.others.length){
     const d=el('details','body'),box=el('div','files');
     box.append(...i.others.map(o=>link(o.head&&o.head.slice(0,60)!==o.title?o.title+' ('+o.head.slice(0,60)+')':o.title,o.url)));
@@ -636,7 +641,7 @@ function draw(){
   document.querySelector('main').classList.toggle('wide',detail);
   for(const b of $('tabs').children)b.classList.toggle('on',b.dataset.tab===tab);
   const list=$('list');list.replaceChildren();
-  const screen=[view,tab,filterBy[tab],[...hidden],items.length,posts.length,+month,view==='detail'&&openId].join('|');
+  const screen=[view,tab,filterBy[tab],[...hidden],items.length,posts.length,dismissed.size,+month,view==='detail'&&openId].join('|');
   list.classList.toggle('enter',screen!==lastScreen);lastScreen=screen;
   if(cal)return renderCalendar(list);
   if(settings)return renderSettings(list);
@@ -654,16 +659,22 @@ function draw(){
   }
 
   if(tab==='todo'){
-    const l=shown().filter(i=>!isClosed(i)&&test(i)).sort((a,b)=>a.due-b.due);
+    const l=shown().filter(i=>!isClosed(i)&&!dismissed.has(i.id)&&test(i)).sort((a,b)=>a.due-b.due);
     for(const name of ['Missed','No due date','This week','Next week','Later']){
       let g=l.filter(i=>group(i)===name);
       if(name==='Missed'){if(!g.length)continue;g.reverse()}
       const d=el('details','group'+(g.length?'':' empty')),s=el('summary','',name);
-      s.append(el('b','',g.length));d.append(s,...g.map(card));
+      s.append(el('b','',g.length));d.append(s,...g.map(i=>card(i,'dismiss')));
       d.open=g.length>0&&openGroups.has(name);
       s.onclick=e=>{e.preventDefault();if(!g.length)return;list.classList.remove('enter');d.open=!d.open;d.classList.toggle('opening',d.open);[...d.children].slice(1).forEach((c,n)=>c.style.setProperty('--i',Math.min(n,12)));d.open?openGroups.add(name):openGroups.delete(name)};
       list.append(d);
     }
+    return;
+  }
+  if(tab==='dismissed'){
+    const found=shown().filter(i=>dismissed.has(i.id)&&test(i)).sort(newest);
+    list.append(...found.map(i=>card(i,'restore')));
+    if(!found.length)list.append(el('p','mut','Nothing dismissed. Use Dismiss on a to-do to hide it here.'));
     return;
   }
   let l=shown().filter(i=>tab==='done'?isClosed(i):i.grade!=null).sort(newest);
