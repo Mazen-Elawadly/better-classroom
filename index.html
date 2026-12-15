@@ -43,7 +43,11 @@ article a{display:inline-block;max-width:100%;overflow-wrap:anywhere;text-decora
 article a:hover{background:color-mix(in srgb,var(--pick) 18%,transparent)}
 article a:active{transform:scale(.97)}
 .opens{cursor:pointer}
-.dismiss{display:block;margin-top:8px}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.dismiss,article a{color:var(--acc)}
+.dismiss{margin:2px 0 2px auto;padding:6px 14px;border-radius:12px;border:1px solid color-mix(in srgb,var(--ink) 12%,transparent);background:color-mix(in srgb,var(--ink) 6%,transparent);
+  backdrop-filter:blur(var(--blur));-webkit-backdrop-filter:blur(var(--blur))}
+.dismiss:hover{background:color-mix(in srgb,var(--pick) 18%,transparent)}
 .titlebtn{border:0;background:none;padding:0;font:inherit;text-align:start;color:inherit}
 main.wide{max-width:1180px}
 .back{margin-bottom:12px}
@@ -614,14 +618,15 @@ function card(i,mode){
   else ms.textContent=i.schemeUnknown?'Mark scheme: couldn’t check':'Mark scheme: none matched'+(i.otherSchemes?'':'');
   c.append(ms);
   opens(c,title,i.id);
-  if(mode){const b=btn('dismiss',mode==='dismiss'?'Dismiss':'Restore',()=>setDismissed(i.id,mode==='dismiss'));c.append(b)}
   if(i.others.length){
     const d=el('details','body'),box=el('div','files');
     box.append(...i.others.map(o=>link(o.head&&o.head.slice(0,60)!==o.title?o.title+' ('+o.head.slice(0,60)+')':o.title,o.url)));
     d.append(el('summary','',"See this class's mark schemes ("+i.others.length+')'),box);c.append(d);
   }
   if(i.files.length)c.append(fileList(i.files));
-  c.append(link('Open in Classroom',i.url));
+  const foot=el('div','foot');foot.append(link('Open in Classroom',i.url));
+  if(mode)foot.append(btn('dismiss',mode==='dismiss'?'Dismiss':'Restore',()=>setDismissed(i.id,mode==='dismiss')));
+  c.append(foot);
   return c;
 }
 const shown=()=>items.filter(i=>!hidden.has(i.courseId));
